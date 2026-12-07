@@ -92,3 +92,35 @@ The bundled SQLite database [tut](../tut) (`user_version = 301`) contains:
 4. **PR & Archive:**
    - Open a PR referencing `Closes #<issue>`.
    - Run `openspec archive <feature-id>` once merged/accepted.
+
+---
+
+## 7. Coding & UI Conventions
+- **Packages:** `com.enr.trains.*` in `shared/` and `composeApp/`.
+- **Design Tokens:** Always consume `NileRailTokens` / `MaterialTheme` from `composeApp/src/commonMain/kotlin/com/enr/trains/theme/NileRailTheme.kt` — never hardcode hex colors or override `8.dp` radius unless a spec explicitly updates this file.
+- **RTL & Bilingual Copy:** Default UI layout is RTL Arabic; domain models expose both Arabic and English fields where available (`stations`, `classes`, `profiles`, `travels`).
+- **Domain Rules from User Stories:**
+  - Never display platform numbers (`رصيف`) or duplicate price labels on train cards or timelines.
+  - Status/alert colors: **Green + pulsing dot** for departing in `< 1 hour`; **Red** for Friday/holiday non-operating notice or already departed; **Yellow (`#F59E0B`)** for standard remaining time.
+- **Testing:** Every new domain capability in `shared/` must include unit tests in `shared/src/commonTest/`.
+
+---
+
+## 8. Feature Roadmap (GitHub Issues ↔ OpenSpec)
+
+| Epic | Issue | Story | OpenSpec Change Path |
+|---|---:|---|---|
+| Epic 1: Onboarding & App Launch | [#1](https://github.com/mohamedkhidr/trains/issues/1) | US-1.1 — Splash Screen | `openspec/changes/us-1-1-splash-screen/` |
+| Epic 2: Train Search & Filtering | [#2](https://github.com/mohamedkhidr/trains/issues/2) | US-2.1 — Station-to-Station Search & Swap | `openspec/changes/us-2-1-station-search-swap/` |
+| Epic 2: Train Search & Filtering | [#3](https://github.com/mohamedkhidr/trains/issues/3) | US-2.2 — Nearest Station (GPS) | `openspec/changes/us-2-2-nearest-station-gps/` |
+| Epic 2: Train Search & Filtering | [#4](https://github.com/mohamedkhidr/trains/issues/4) | US-2.3 — Search by Train Number & Voice | `openspec/changes/us-2-3-train-number-voice-search/` |
+| Epic 2: Train Search & Filtering | [#5](https://github.com/mohamedkhidr/trains/issues/5) | US-2.4 — Date, Time & Holiday Filters | `openspec/changes/us-2-4-date-time-holiday-filters/` |
+| Epic 2: Train Search & Filtering | [#6](https://github.com/mohamedkhidr/trains/issues/6) | US-2.5 — Station & Class Selector Modals | `openspec/changes/us-2-5-station-class-modals/` |
+| Epic 3: Train Schedule & Timetable | [#7](https://github.com/mohamedkhidr/trains/issues/7) | US-3.1 — Compact Expandable Train Cards | `openspec/changes/us-3-1-compact-expandable-cards/` |
+| Epic 3: Train Schedule & Timetable | [#8](https://github.com/mohamedkhidr/trains/issues/8) | US-3.2 — Color-Coded Live Alerts | `openspec/changes/us-3-2-color-coded-live-alerts/` |
+| Epic 3: Train Schedule & Timetable | [#9](https://github.com/mohamedkhidr/trains/issues/9) | US-3.3 — Unavailable Trains Visibility | `openspec/changes/us-3-3-unavailable-trains-visibility/` |
+| Epic 3: Train Schedule & Timetable | [#10](https://github.com/mohamedkhidr/trains/issues/10) | US-3.4 — Quick Schedule Filters | `openspec/changes/us-3-4-quick-schedule-filters/` |
+| Epic 4: Train Route & Coach Specs | [#11](https://github.com/mohamedkhidr/trains/issues/11) | US-4.1 — Train Route & Stops Timeline | `openspec/changes/us-4-1-train-route-timeline/` |
+| Epic 4: Train Route & Coach Specs | [#12](https://github.com/mohamedkhidr/trains/issues/12) | US-4.2 — Coach Specs & Visuals Modal | `openspec/changes/us-4-2-coach-specs-modal/` |
+| Epic 5: Seat Selection & AI | [#13](https://github.com/mohamedkhidr/trains/issues/13) | US-5.1 — Interactive Seat Map | `openspec/changes/us-5-1-interactive-seat-map/` |
+| Epic 5: Seat Selection & AI | [#14](https://github.com/mohamedkhidr/trains/issues/14) | US-5.2 — ENR AI Assistant | `openspec/changes/us-5-2-enr-ai-assistant/` |
