@@ -1,0 +1,41 @@
+schema: spec-driven
+
+context: |
+  Project: Egypt Trains (ENR) — Kotlin Multiplatform Mobile (KMM) app with Compose Multiplatform supporting Android and iOS.
+  Modules:
+    - shared/ (commonMain, androidMain, iosMain, commonTest): Domain models, repositories, SQLite data access, business logic.
+    - composeApp/ (commonMain, androidMain, iosMain): Compose Multiplatform UI, Nile Rail Executive theme, Android MainActivity, iOS MainViewController.
+    - iosApp/: Xcode SwiftUI host app embedding ComposeUIViewController.
+  Design System ("Nile Rail Executive"):
+    - Dark surfaces: #0E141D (background), #161C25 (card/surface), #1F2937 (elevated/border)
+    - Primary accent: #10B981 (emerald)
+    - Typography: IBM Plex Sans (Arabic + Latin), clear numeric hierarchy for train numbers and schedules
+    - Corner radius: 8dp across cards, inputs, buttons, and chips
+    - Layout direction: RTL Arabic by default with bilingual AR/EN toggle
+  Database:
+    - Bundled SQLite database `tut` at repo root (copied/packaged into app resources)
+    - Direction queries MUST enforce `td1.id < td2.id` on `travelsdata`
+    - Operating-day flags live on `travels` (`runs_on_fridays`, `runs_on_holidays`, `runs_eve_of_holiday`, `only_fridays_holidays`)
+    - Arabic station search uses `stations.ar_normalized`
+  Workflow:
+    - Every feature maps 1-to-1 to a GitHub Issue and an OpenSpec change at `openspec/changes/us-<epic>-<story>-<slug>/`.
+
+rules:
+  proposal:
+    - Reference the linked GitHub Issue number (e.g. `Closes #<issue>`).
+    - Clearly list what is in scope and out of scope across shared, Android, and iOS.
+  specs:
+    - Use Given/When/Then scenarios covering RTL Arabic, dark theme tokens, and offline DB edge cases.
+  tasks:
+    - Break implementation into small verifiable steps covering shared domain/tests, UI, and platform wiring.
+    - Include unit tests in `shared/src/commonTest` and Compose UI / integration checks.
+
+operations:
+  apply:
+    guidance:
+      - Read `openspec/project.md` and `openspec/changes/<feature-id>/tasks.md` before coding.
+      - Do not alter Nile Rail Executive design tokens without updating `openspec/project.md` first.
+      - Mark each task `- [x]` in `tasks.md` as it is completed and tested.
+  archive:
+    guidance:
+      - Verify all tests pass and `tasks.md` items are checked before archiving.

@@ -1,0 +1,58 @@
+name: User Story (OpenSpec Feature)
+description: Propose a new user story tracked in OpenSpec (openspec/changes/<feature-id>/)
+title: "[US-X.Y] <Feature Title>"
+labels: ["user-story", "openspec"]
+body:
+  - type: input
+    id: feature_id
+    attributes:
+      label: OpenSpec Change ID
+      description: Folder name under `openspec/changes/` (lowercase kebab-case)
+      placeholder: us-1-1-splash-screen
+    validations:
+      required: true
+
+  - type: textarea
+    id: story
+    attributes:
+      label: User Story
+      description: Describe who needs this feature and why.
+      value: |
+        As a <passenger / commuter>,
+        I want <action / capability>,
+        So that <benefit>.
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: platforms
+    attributes:
+      label: Target Platforms
+      options:
+        - label: Shared KMM Domain / Data (`shared/`)
+          required: false
+        - label: Android (`composeApp/androidMain`)
+          required: false
+        - label: iOS (`composeApp/iosMain` + `iosApp/`)
+          required: false
+
+  - type: textarea
+    id: acceptance_criteria
+    attributes:
+      label: Acceptance Criteria (Given / When / Then)
+      description: Will map directly to `openspec/changes/<feature-id>/specs/`.
+      placeholder: |
+        - Given ...
+          When ...
+          Then ...
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: spec_checklist
+    attributes:
+      label: OpenSpec & Design Checklist
+      options:
+        - label: Follows Nile Rail Executive theme tokens (`#0E141D`, `#161C25`, `#10B981`, 8dp radius)
+        - label: Supports RTL Arabic layout and bilingual AR/EN labels
+        - label: Spec created under `openspec/changes/<feature-id>/`

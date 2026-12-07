@@ -1,0 +1,41 @@
+# Gradle & Build
+.gradle/
+build/
+**/build/
+local.properties
+*.iml
+.idea/
+.kotlin/
+
+# Android
+*.apk
+*.ap_
+*.aab
+*.dex
+captures/
+
+# iOS / Xcode
+iosApp/xcuserdata/
+iosApp/*.xcworkspace/xcuserdata/
+iosApp/DerivedData/
+iosApp/.DS_Store
+*.pbxuser
+!default.pbxuser
+*.mode1v3
+!default.mode1v3
+*.mode2v3
+!default.mode2v3
+*.perspectivev3
+!default.perspectivev3
+xcuserdata/
+DerivedData/
+.DS_Store
+
+# SQLite temporary journal files
+*-wal
+*-shm
+*-journal
+
+# Node / Misc
+node_modules/
+.env
