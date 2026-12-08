@@ -10,14 +10,19 @@ An offline-first **Kotlin Multiplatform Mobile (KMM)** application for **Egyptia
 ---
 
 ## 2. Tech Stack & Modules
-- **Language:** Kotlin Multiplatform (`2.1.x`)
-- **UI Framework:** Compose Multiplatform (`1.7.x` / Material 3)
+- **Language:** Kotlin Multiplatform (`2.1.10`)
+- **UI Framework:** Compose Multiplatform (`1.7.3` / Material 3)
   - Shared UI in `composeApp/src/commonMain`
   - Android entry in `composeApp/src/androidMain` (`MainActivity`)
   - iOS entry in `composeApp/src/iosMain` (`MainViewController`) + SwiftUI wrapper in `iosApp/`
-- **Domain & Data Layer:** `shared/` module (`commonMain`, `androidMain`, `iosMain`, `commonTest`)
-- **Testing:** `kotlin.test` (`commonTest`), Compose UI tests, and GitHub Actions CI
-- **Build System:** Gradle Kotlin DSL (`*.gradle.kts`) with Version Catalog (`gradle/libs.versions.toml`)
+- **Architecture (MVI):** Orbit MVI (`orbit-core`, `orbit-viewmodel`, `orbit-compose`) with `ContainerHost<State, SideEffect>`
+- **Dependency Injection:** Koin (`koin-core`, `koin-compose`, `koin-compose-viewmodel`, `koin-android`)
+- **Local Database:** Room KMP (`androidx.room:room-runtime`, KSP `room-compiler`) + `androidx.sqlite:sqlite-bundled` (`BundledSQLiteDriver`) reading `tut`
+- **Networking:** Ktor Client (`ktor-client-core`, `ktor-client-okhttp` on Android, `ktor-client-darwin` on iOS, `ContentNegotiation` + `kotlinx-serialization-json`)
+- **Navigation & Utilities:** JetBrains `navigation-compose` (type-safe `@Serializable` routes), `kotlinx-datetime`, `kotlinx-serialization-json`
+- **Domain & Data Layer:** `shared/` module (`commonMain`, `androidMain`, `iosMain`, `commonTest`) including `expect`/`actual` bridges for GPS & Speech-to-Text
+- **Testing:** `kotlin-test`, `kotlinx-coroutines-test`, `orbit-test` (`commonTest`), and GitHub Actions CI
+- **Build System:** Gradle Kotlin DSL (`*.gradle.kts`) with Version Catalog (`gradle/libs.versions.toml`) and KSP
 
 ---
 

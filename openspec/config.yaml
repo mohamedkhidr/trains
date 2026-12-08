@@ -1,41 +1,62 @@
 schema: spec-driven
 
 context: |
-  Project: Egypt Trains (ENR) — Kotlin Multiplatform Mobile (KMM) app with Compose Multiplatform supporting Android and iOS.
-  Modules:
-    - shared/ (commonMain, androidMain, iosMain, commonTest): Domain models, repositories, SQLite data access, business logic.
-    - composeApp/ (commonMain, androidMain, iosMain): Compose Multiplatform UI, Nile Rail Executive theme, Android MainActivity, iOS MainViewController.
-    - iosApp/: Xcode SwiftUI host app embedding ComposeUIViewController.
-  Design System ("Nile Rail Executive"):
-    - Dark surfaces: #0E141D (background), #161C25 (card/surface), #1F2937 (elevated/border)
-    - Primary accent: #10B981 (emerald)
-    - Typography: IBM Plex Sans (Arabic + Latin), clear numeric hierarchy for train numbers and schedules
-    - Corner radius: 8dp across cards, inputs, buttons, and chips
-    - Layout direction: RTL Arabic by default with bilingual AR/EN toggle
-  Database:
-    - Bundled SQLite database `tut` at repo root (copied/packaged into app resources)
-    - Direction queries MUST enforce `td1.id < td2.id` on `travelsdata`
-    - Operating-day flags live on `travels` (`runs_on_fridays`, `runs_on_holidays`, `runs_eve_of_holiday`, `only_fridays_holidays`)
-    - Arabic station search uses `stations.ar_normalized`
+  Project: Egypt Trains (ENR) — Kotlin Multiplatform Mobile (KMM) app targeting Android and iOS.
+  Tech Stack (MANDATORY — do not substitute):
+    - UI: Compose Multiplatform (Material 3) with shared screens in `composeApp/commonMain`
+    - Architecture: Orbit MVI (`ContainerHost<State, SideEffect>`) per screen/feature
+    - DI: Koin (`koin-core`, `koin-compose`, `koin-compose-viewmodel`, `koin-android`)
+    - Local DB: Room KMP + `BundledSQLiteDriver` (`androidx.sqlite:sqlite-bundled`) + KSP reading bundled `tut`
+    - Networking: Ktor Client (`OkHttp` on Android, `Darwin` on iOS) + `ContentNegotiation` + `kotlinx-serialization-json`
+    - Navigation: JetBrains Compose Multiplatform `navigation-compose` with type-safe `@Serializable` routes
+    - Time/Date: `kotlinx-datetime`
+    - Native Bridges (`expect`/`actual` in `shared/`): GPS location & Voice Speech-to-Text
+    - Testing: `kotlin-test`, `kotlinx-coroutines-test`, `orbit-test` in `shared/src/commonTest`
+  Design System ("Nile Rail Executive" + Stitch Design):
+    - Match the Stitch design layouts and tokens: `#0E141D` background, `#161C25` card, `#1F2937` elevated, `#10B981` emerald accent, `IBM Plex Sans`, `8dp` corner radius, RTL Arabic default.
+    - Never display platform numbers (`رصيف`), duplicate price labels, or card expand chevrons.
+    - Keep unavailable trains visible (dimmed with badge); color alerts green (<1h pulsing), red (Friday/holiday or departed), yellow (other remaining time).
+  Database Rules (`tut`):
+    - Route direction MUST enforce `td1.id < td2.id` on `travelsdata`.
+    - Operating-day flags live on `travels` (`runs_on_fridays`, `runs_on_holidays`, `runs_eve_of_holiday`, `only_fridays_holidays`).
+    - Arabic station search uses `stations.ar_normalized`.
   Workflow:
-    - Every feature maps 1-to-1 to a GitHub Issue and an OpenSpec change at `openspec/changes/us-<epic>-<story>-<slug>/`.
+    - Each feature maps 1-to-1 to a GitHub Issue (`#1`–`#14`) and `openspec/changes/us-<epic>-<story>-<slug>/`.
 
 rules:
   proposal:
-    - Reference the linked GitHub Issue number (e.g. `Closes #<issue>`).
-    - Clearly list what is in scope and out of scope across shared, Android, and iOS.
+    - Reference the linked GitHub Issue number (e.g. `Refs #<issue>` / `Closes #<issue>`).
+    - Clearly list what is in scope and out of scope across `shared`, Android, and iOS.
   specs:
-    - Use Given/When/Then scenarios covering RTL Arabic, dark theme tokens, and offline DB edge cases.
+    - Use Given/When/Then scenarios covering Stitch UI layout, RTL Arabic, dark theme tokens, and offline DB edge cases.
+  design:
+    - Define the Orbit MVI `State`, `Intent`, and `SideEffect` contract, Room DAOs/queries, Koin modules, and any `expect`/`actual` platform bridges.
+    - Reference the corresponding Stitch design screen.
   tasks:
-    - Break implementation into small verifiable steps covering shared domain/tests, UI, and platform wiring.
-    - Include unit tests in `shared/src/commonTest` and Compose UI / integration checks.
+    - "Break implementation into small verifiable steps: Room/data layer → Orbit MVI ViewModel + `orbit-test` → Compose UI → Android/iOS wiring."
 
 operations:
   apply:
     guidance:
       - Read `openspec/project.md` and `openspec/changes/<feature-id>/tasks.md` before coding.
-      - Do not alter Nile Rail Executive design tokens without updating `openspec/project.md` first.
-      - Mark each task `- [x]` in `tasks.md` as it is completed and tested.
+      - Do not alter Nile Rail Executive design tokens or the defined tech stack without updating `openspec/project.md` and `openspec/config.yaml`.
+      - Mark each task `- [x]` in `tasks.md` as it is completed and verified.
   archive:
     guidance:
       - Verify all tests pass and `tasks.md` items are checked before archiving.
+
+lifecycle:
+  actions:
+    verify-kmm-build:
+      title: Verify KMM tests and Android build
+      instructions: Run `./gradlew :shared:testDebugUnitTest :composeApp:assembleDebug` and `openspec validate` for the active change.
+    check-issue-sync:
+      title: Verify linked GitHub Issue before archiving
+      instructions: Confirm the linked GitHub Issue acceptance criteria and PR verification checklist are complete.
+  triggers:
+    - on: change.apply.completed
+      action: verify-kmm-build
+      mode: suggest
+    - on: change.archive.before
+      action: check-issue-sync
+      mode: suggest
