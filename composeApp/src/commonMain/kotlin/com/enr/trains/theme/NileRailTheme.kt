@@ -22,11 +22,16 @@ import androidx.compose.ui.unit.sp
 object NileRailTokens {
     val BackgroundPrimary = Color(0xFF0E141D)
     val SurfaceCard = Color(0xFF161C25)
+    val SurfaceContainer = Color(0xFF1A2029)
     val SurfaceElevated = Color(0xFF1F2937)
     val AccentEmerald = Color(0xFF10B981)
     val AccentEmeraldMuted = Color(0xFF064E3B)
+    val PrimaryGlow = Color(0xFF4EDEA3)
+    val SecondaryTeal = Color(0xFF6BD8CB)
     val TextPrimary = Color(0xFFF9FAFB)
+    val OnSurface = Color(0xFFDDE2F0)
     val TextSecondary = Color(0xFF9CA3AF)
+    val OnSurfaceVariant = Color(0xFFBBCABF)
     val WarningAmber = Color(0xFFF59E0B)
     val ErrorCoral = Color(0xFFEF4444)
     val CornerRadius = 8.dp

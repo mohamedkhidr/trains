@@ -1,0 +1,15 @@
+<resources>
+    <color name="enr_background">#0E141D</color>
+
+    <style name="Theme.EgyptTrains" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/enr_background</item>
+        <item name="android:statusBarColor">@color/enr_background</item>
+        <item name="android:navigationBarColor">@color/enr_background</item>
+    </style>
+
+    <style name="Theme.EgyptTrains.Splash" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/enr_background</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash_henschel</item>
+        <item name="postSplashScreenTheme">@style/Theme.EgyptTrains</item>
+    </style>
+</resources>

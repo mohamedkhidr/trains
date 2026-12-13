@@ -30,6 +30,7 @@ kotlin {
         androidMain.dependencies {
             implementation(compose.preview)
             implementation(libs.androidx.activity.compose)
+            implementation(libs.androidx.core.splashscreen)
             implementation(libs.koin.android)
         }
         commonMain.dependencies {
@@ -78,4 +79,24 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+
+    sourceSets {
+        getByName("main") {
+            assets.srcDir(layout.buildDirectory.dir("generated/catalogAssets"))
+        }
+    }
+}
+
+compose.resources {
+    packageOfResClass = "com.enr.trains.resources"
+}
+
+val copyCatalogDbToAndroidAssets by tasks.registering(Copy::class) {
+    from(rootProject.file("tut"))
+    into(layout.buildDirectory.dir("generated/catalogAssets"))
+    rename { "tut.db" }
+}
+
+tasks.matching { it.name.startsWith("merge") && it.name.endsWith("Assets") }.configureEach {
+    dependsOn(copyCatalogDbToAndroidAssets)
 }

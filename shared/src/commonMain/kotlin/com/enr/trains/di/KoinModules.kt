@@ -1,0 +1,54 @@
+package com.enr.trains.di
+
+import com.enr.trains.data.db.BundledSqliteQueryRunner
+import com.enr.trains.data.db.CatalogFileProvider
+import com.enr.trains.data.db.DefaultRailwayDatabaseInitializer
+import com.enr.trains.data.db.RailwayDatabaseInitializer
+import com.enr.trains.data.db.SqliteQueryRunner
+import com.enr.trains.data.local.EnrUserDatabase
+import com.enr.trains.data.local.UserDatabaseBuilder
+import com.enr.trains.feature.splash.DefaultSplashDelayer
+import com.enr.trains.feature.splash.SplashDelayer
+import com.enr.trains.feature.splash.SplashViewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
+import org.koin.core.context.startKoin
+import org.koin.core.module.Module
+import org.koin.core.module.dsl.viewModel
+import org.koin.dsl.KoinAppDeclaration
+import org.koin.dsl.module
+import org.koin.mp.KoinPlatformTools
+
+expect fun platformModule(): Module
+
+val sharedModule: Module = module {
+    single<SqliteQueryRunner> { BundledSqliteQueryRunner() }
+    single<EnrUserDatabase> { get<UserDatabaseBuilder>().build() }
+    single<RailwayDatabaseInitializer> {
+        val fileProvider = get<CatalogFileProvider>()
+        val userDatabase = get<EnrUserDatabase>()
+        DefaultRailwayDatabaseInitializer(
+            copyCatalog = { fileProvider.ensureCatalogDatabaseFile() },
+            queryRunner = get(),
+            verifyUserDb = {
+                userDatabase.preferenceDao().get("db_initialized")
+            },
+        )
+    }
+    single<SplashDelayer> { DefaultSplashDelayer() }
+    viewModel {
+        SplashViewModel(
+            databaseInitializer = get(),
+            delayer = get(),
+            ioDispatcher = Dispatchers.IO,
+        )
+    }
+}
+
+fun initKoin(appDeclaration: KoinAppDeclaration = {}) {
+    if (KoinPlatformTools.defaultContext().getOrNull() != null) return
+    startKoin {
+        appDeclaration()
+        modules(platformModule(), sharedModule)
+    }
+}
