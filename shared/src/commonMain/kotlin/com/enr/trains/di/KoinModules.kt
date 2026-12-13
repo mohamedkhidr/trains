@@ -7,6 +7,11 @@ import com.enr.trains.data.db.RailwayDatabaseInitializer
 import com.enr.trains.data.db.SqliteQueryRunner
 import com.enr.trains.data.local.EnrUserDatabase
 import com.enr.trains.data.local.UserDatabaseBuilder
+import com.enr.trains.data.station.BundledSqliteStationRepository
+import com.enr.trains.data.station.RoomSearchPreferencesStore
+import com.enr.trains.data.station.SearchPreferencesStore
+import com.enr.trains.data.station.StationRepository
+import com.enr.trains.feature.search.SearchViewModel
 import com.enr.trains.feature.splash.DefaultSplashDelayer
 import com.enr.trains.feature.splash.SplashDelayer
 import com.enr.trains.feature.splash.SplashViewModel
@@ -35,11 +40,22 @@ val sharedModule: Module = module {
             },
         )
     }
+    single<StationRepository> { BundledSqliteStationRepository(catalogFileProvider = get()) }
+    single<SearchPreferencesStore> {
+        RoomSearchPreferencesStore(preferenceDao = get<EnrUserDatabase>().preferenceDao())
+    }
     single<SplashDelayer> { DefaultSplashDelayer() }
     viewModel {
         SplashViewModel(
             databaseInitializer = get(),
             delayer = get(),
+            ioDispatcher = Dispatchers.IO,
+        )
+    }
+    viewModel {
+        SearchViewModel(
+            stationRepository = get(),
+            preferencesStore = get(),
             ioDispatcher = Dispatchers.IO,
         )
     }

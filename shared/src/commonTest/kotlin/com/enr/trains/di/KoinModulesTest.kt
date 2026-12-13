@@ -2,6 +2,11 @@ package com.enr.trains.di
 
 import com.enr.trains.data.db.CatalogCopyResult
 import com.enr.trains.data.db.RailwayDatabaseInitializer
+import com.enr.trains.data.station.SavedStationSelection
+import com.enr.trains.data.station.SearchPreferencesStore
+import com.enr.trains.data.station.Station
+import com.enr.trains.data.station.StationRepository
+import com.enr.trains.feature.search.SearchViewModel
 import com.enr.trains.feature.splash.SplashDelayer
 import com.enr.trains.feature.splash.SplashViewModel
 import org.koin.core.context.startKoin
@@ -19,7 +24,7 @@ class KoinModulesTest {
     }
 
     @Test
-    fun sharedModuleResolvesSplashViewModelWithFakeInitializer() {
+    fun sharedModuleResolvesSplashAndSearchViewModels() {
         val fakePlatformAndDbModule = module {
             single<RailwayDatabaseInitializer> {
                 object : RailwayDatabaseInitializer {
@@ -30,6 +35,18 @@ class KoinModulesTest {
                     override suspend fun verifyUserDatabase() = Unit
                 }
             }
+            single<StationRepository> {
+                object : StationRepository {
+                    override suspend fun getDisplayableStations(): List<Station> = emptyList()
+                    override suspend fun getStationById(id: Long): Station? = null
+                }
+            }
+            single<SearchPreferencesStore> {
+                object : SearchPreferencesStore {
+                    override suspend fun loadSelection() = SavedStationSelection()
+                    override suspend fun saveSelection(departureStationId: Long?, arrivalStationId: Long?) = Unit
+                }
+            }
         }
 
         val koinApp = startKoin {
@@ -38,9 +55,11 @@ class KoinModulesTest {
         }
 
         val delayer = koinApp.koin.get<SplashDelayer>()
-        val viewModel = koinApp.koin.get<SplashViewModel>()
+        val splashViewModel = koinApp.koin.get<SplashViewModel>()
+        val searchViewModel = koinApp.koin.get<SearchViewModel>()
 
         assertNotNull(delayer)
-        assertNotNull(viewModel)
+        assertNotNull(splashViewModel)
+        assertNotNull(searchViewModel)
     }
 }

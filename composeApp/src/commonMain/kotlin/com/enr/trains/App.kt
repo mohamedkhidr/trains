@@ -5,10 +5,15 @@ import androidx.compose.runtime.getValue
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
-import com.enr.trains.feature.search.SearchPlaceholderScreen
+import androidx.navigation.toRoute
+import com.enr.trains.feature.search.SearchScreen
+import com.enr.trains.feature.search.SearchSideEffect
+import com.enr.trains.feature.search.SearchViewModel
+import com.enr.trains.feature.search.StationSlot
 import com.enr.trains.feature.splash.SplashScreen
 import com.enr.trains.feature.splash.SplashSideEffect
 import com.enr.trains.feature.splash.SplashViewModel
+import com.enr.trains.feature.timetable.TimetablePlaceholderScreen
 import com.enr.trains.navigation.AppRoute
 import com.enr.trains.theme.NileRailTheme
 import org.koin.compose.viewmodel.koinViewModel
@@ -45,7 +50,43 @@ fun App() {
             }
 
             composable<AppRoute.Search> {
-                SearchPlaceholderScreen()
+                val viewModel = koinViewModel<SearchViewModel>()
+                val state by viewModel.collectAsState()
+
+                viewModel.collectSideEffect { sideEffect ->
+                    when (sideEffect) {
+                        is SearchSideEffect.NavigateToTimetable -> {
+                            navController.navigate(
+                                AppRoute.Timetable(
+                                    departureStationId = sideEffect.departureStationId,
+                                    departureStationName = sideEffect.departureStationName,
+                                    arrivalStationId = sideEffect.arrivalStationId,
+                                    arrivalStationName = sideEffect.arrivalStationName,
+                                ),
+                            )
+                        }
+                    }
+                }
+
+                SearchScreen(
+                    state = state,
+                    onDepartureClick = { viewModel.openStationPicker(StationSlot.DEPARTURE) },
+                    onArrivalClick = { viewModel.openStationPicker(StationSlot.ARRIVAL) },
+                    onSwapStations = viewModel::swapStations,
+                    onSearchClick = viewModel::submitSearch,
+                    onRetryLoad = viewModel::loadStations,
+                    onSelectStation = viewModel::selectStation,
+                    onDismissPicker = viewModel::dismissStationPicker,
+                )
+            }
+
+            composable<AppRoute.Timetable> { backStackEntry ->
+                val route = backStackEntry.toRoute<AppRoute.Timetable>()
+                TimetablePlaceholderScreen(
+                    departureStationName = route.departureStationName,
+                    arrivalStationName = route.arrivalStationName,
+                    onBack = { navController.popBackStack() },
+                )
             }
         }
     }

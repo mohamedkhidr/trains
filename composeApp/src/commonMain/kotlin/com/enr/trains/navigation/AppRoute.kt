@@ -8,4 +8,12 @@ sealed interface AppRoute {
 
     @Serializable
     data object Search : AppRoute
+
+    @Serializable
+    data class Timetable(
+        val departureStationId: Long,
+        val departureStationName: String,
+        val arrivalStationId: Long,
+        val arrivalStationName: String,
+    ) : AppRoute
 }
