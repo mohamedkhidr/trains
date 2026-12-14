@@ -16,6 +16,7 @@ import com.enr.trains.feature.splash.SplashSideEffect
 import com.enr.trains.feature.splash.SplashViewModel
 import com.enr.trains.feature.timetable.TimetablePlaceholderScreen
 import com.enr.trains.navigation.AppRoute
+import com.enr.trains.platform.rememberLocationPermissionRequester
 import com.enr.trains.theme.NileRailTheme
 import org.koin.compose.viewmodel.koinViewModel
 import org.orbitmvi.orbit.compose.collectAsState
@@ -53,6 +54,10 @@ fun App() {
             composable<AppRoute.Search> {
                 val viewModel = koinViewModel<SearchViewModel>()
                 val state by viewModel.collectAsState()
+                val requestNearestStation = rememberLocationPermissionRequester(
+                    onGranted = viewModel::requestNearestStation,
+                    onDenied = viewModel::onLocationPermissionDenied,
+                )
 
                 viewModel.collectSideEffect { sideEffect ->
                     when (sideEffect) {
@@ -79,6 +84,7 @@ fun App() {
                     state = state,
                     onDepartureClick = { viewModel.openStationPicker(StationSlot.DEPARTURE) },
                     onArrivalClick = { viewModel.openStationPicker(StationSlot.ARRIVAL) },
+                    onNearestStationClick = requestNearestStation,
                     onSwapStations = viewModel::swapStations,
                     onClassSelectorClick = viewModel::openClassModal,
                     onDateSelectorClick = viewModel::openDatePicker,

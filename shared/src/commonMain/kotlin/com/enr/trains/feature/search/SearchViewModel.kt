@@ -4,7 +4,10 @@ import androidx.lifecycle.ViewModel
 import com.enr.trains.data.station.SearchPreferencesStore
 import com.enr.trains.data.station.Station
 import com.enr.trains.data.station.StationRepository
+import com.enr.trains.data.station.findNearestStation
 import com.enr.trains.data.trainclass.TrainClassRepository
+import com.enr.trains.platform.location.LocationProvider
+import com.enr.trains.platform.location.LocationResult
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -17,6 +20,7 @@ class SearchViewModel(
     private val stationRepository: StationRepository,
     private val trainClassRepository: TrainClassRepository,
     private val preferencesStore: SearchPreferencesStore,
+    private val locationProvider: LocationProvider,
     private val dateProvider: SearchDateProvider = SystemSearchDateProvider(),
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) : ViewModel(), ContainerHost<SearchState, SearchSideEffect> {
@@ -94,12 +98,95 @@ class SearchViewModel(
         }
     }
 
+    fun requestNearestStation() = intent {
+        if (state.isLocatingNearestStation || state.stations.isEmpty()) return@intent
+
+        reduce {
+            state.copy(
+                isLocatingNearestStation = true,
+                locationErrorMessage = null,
+                validationError = null,
+            )
+        }
+
+        val locationResult = try {
+            withContext(ioDispatcher) {
+                locationProvider.getCurrentLocation()
+            }
+        } catch (_: Throwable) {
+            LocationResult.Unavailable
+        }
+
+        when (locationResult) {
+            is LocationResult.Success -> {
+                val match = findNearestStation(locationResult.location, state.stations)
+                if (match != null) {
+                    val arrivalId = state.arrivalStation?.id
+                    reduce {
+                        state.copy(
+                            departureStation = match.station,
+                            isLocatingNearestStation = false,
+                            nearestStationDistanceKm = match.distanceKm,
+                            locationErrorMessage = null,
+                            validationError = null,
+                        )
+                    }
+                    persistSelection(match.station.id, arrivalId)
+                } else {
+                    reduce {
+                        state.copy(
+                            isLocatingNearestStation = false,
+                            locationErrorMessage = SearchCopy.ERROR_LOCATION_UNAVAILABLE,
+                        )
+                    }
+                }
+            }
+
+            LocationResult.PermissionDenied -> {
+                reduce {
+                    state.copy(
+                        isLocatingNearestStation = false,
+                        locationErrorMessage = SearchCopy.ERROR_LOCATION_PERMISSION,
+                    )
+                }
+            }
+
+            LocationResult.LocationDisabled -> {
+                reduce {
+                    state.copy(
+                        isLocatingNearestStation = false,
+                        locationErrorMessage = SearchCopy.ERROR_LOCATION_DISABLED,
+                    )
+                }
+            }
+
+            LocationResult.Unavailable -> {
+                reduce {
+                    state.copy(
+                        isLocatingNearestStation = false,
+                        locationErrorMessage = SearchCopy.ERROR_LOCATION_UNAVAILABLE,
+                    )
+                }
+            }
+        }
+    }
+
+    fun onLocationPermissionDenied() = intent {
+        reduce {
+            state.copy(
+                isLocatingNearestStation = false,
+                locationErrorMessage = SearchCopy.ERROR_LOCATION_PERMISSION,
+            )
+        }
+    }
+
     fun openStationPicker(slot: StationSlot) = intent {
         reduce {
             state.copy(
                 activePickerSlot = slot,
                 stationSearchQuery = "",
                 validationError = null,
+                locationErrorMessage = null,
             )
         }
     }
@@ -139,6 +226,8 @@ class SearchViewModel(
                 arrivalStation = newArrival,
                 activePickerSlot = null,
                 stationSearchQuery = "",
+                nearestStationDistanceKm = if (slot == StationSlot.DEPARTURE) null else state.nearestStationDistanceKm,
+                locationErrorMessage = null,
                 validationError = null,
             )
         }
@@ -294,6 +383,8 @@ class SearchViewModel(
             state.copy(
                 departureStation = newDeparture,
                 arrivalStation = newArrival,
+                nearestStationDistanceKm = null,
+                locationErrorMessage = null,
                 swapCount = state.swapCount + 1,
                 validationError = null,
             )
@@ -324,8 +415,8 @@ class SearchViewModel(
                 }
             }
             else -> {
-                if (state.validationError != null) {
-                    reduce { state.copy(validationError = null) }
+                if (state.validationError != null || state.locationErrorMessage != null) {
+                    reduce { state.copy(validationError = null, locationErrorMessage = null) }
                 }
                 val resolvedDate = state.travelDate ?: state.todayDate ?: initialToday
                 postSideEffect(

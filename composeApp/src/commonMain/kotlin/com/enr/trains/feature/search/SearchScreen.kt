@@ -66,6 +66,7 @@ fun SearchScreen(
     state: SearchState,
     onDepartureClick: () -> Unit,
     onArrivalClick: () -> Unit,
+    onNearestStationClick: () -> Unit,
     onSwapStations: () -> Unit,
     onClassSelectorClick: () -> Unit,
     onDateSelectorClick: () -> Unit,
@@ -244,6 +245,12 @@ fun SearchScreen(
                                         badgeBorder = NileRailTokens.AccentEmerald.copy(alpha = 0.4f),
                                         isOrigin = true,
                                         onClick = onDepartureClick,
+                                        trailingContent = {
+                                            NearestStationPillChip(
+                                                isLocating = state.isLocatingNearestStation,
+                                                onClick = onNearestStationClick,
+                                            )
+                                        },
                                     )
 
                                     StationFieldCard(
@@ -281,6 +288,16 @@ fun SearchScreen(
                                         )
                                     }
                                 }
+                            }
+
+                            val gpsBanner = state.nearestStationBannerText
+                            if (gpsBanner != null) {
+                                NearestStationConfirmationBanner(message = gpsBanner)
+                            }
+
+                            val locationError = state.locationErrorMessage
+                            if (locationError != null) {
+                                ErrorBanner(message = locationError)
                             }
 
                             // Train Class Selector Row (الدرجة / Class)
@@ -727,6 +744,7 @@ private fun StationFieldCard(
     badgeBorder: Color,
     isOrigin: Boolean,
     onClick: () -> Unit,
+    trailingContent: (@Composable () -> Unit)? = null,
 ) {
     Surface(
         onClick = onClick,
@@ -744,7 +762,7 @@ private fun StationFieldCard(
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.weight(1f),
             ) {
                 Surface(
@@ -792,18 +810,92 @@ private fun StationFieldCard(
 
             Spacer(modifier = Modifier.size(8.dp))
 
-            Surface(
-                shape = RoundedCornerShape(NileRailTokens.CornerRadius),
-                color = NileRailTokens.SurfaceElevated,
-            ) {
-                Text(
-                    text = "اختيار",
-                    color = accentColor,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+            if (trailingContent != null) {
+                trailingContent()
+            } else {
+                Surface(
+                    shape = RoundedCornerShape(NileRailTokens.CornerRadius),
+                    color = NileRailTokens.SurfaceElevated,
+                ) {
+                    Text(
+                        text = "اختيار",
+                        color = accentColor,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NearestStationPillChip(
+    isLocating: Boolean,
+    onClick: () -> Unit,
+) {
+    Surface(
+        onClick = { if (!isLocating) onClick() },
+        shape = RoundedCornerShape(50),
+        color = NileRailTokens.AccentEmeraldMuted.copy(alpha = 0.65f),
+        border = BorderStroke(1.dp, NileRailTokens.AccentEmerald.copy(alpha = 0.45f)),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            if (isLocating) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(12.dp),
+                    color = NileRailTokens.PrimaryGlow,
+                    strokeWidth = 1.8.dp,
+                )
+            } else {
+                GpsCrosshairIcon(
+                    color = NileRailTokens.PrimaryGlow,
+                    modifier = Modifier.size(13.dp),
                 )
             }
+            Text(
+                text = if (isLocating) "جاري التحديد..." else "أقرب محطة لموقعي",
+                color = NileRailTokens.PrimaryGlow,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+@Composable
+private fun NearestStationConfirmationBanner(message: String) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(NileRailTokens.CornerRadius),
+        color = NileRailTokens.AccentEmeraldMuted.copy(alpha = 0.45f),
+        border = BorderStroke(1.dp, NileRailTokens.AccentEmerald.copy(alpha = 0.4f)),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            GpsCrosshairIcon(
+                color = NileRailTokens.PrimaryGlow,
+                modifier = Modifier.size(14.dp),
+            )
+            Text(
+                text = message,
+                color = NileRailTokens.PrimaryGlow,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
@@ -826,6 +918,36 @@ private fun ErrorBanner(message: String) {
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp, vertical = 10.dp),
         )
+    }
+}
+
+@Composable
+private fun GpsCrosshairIcon(
+    color: Color,
+    modifier: Modifier = Modifier,
+) {
+    Canvas(modifier = modifier) {
+        val sw = size.minDimension * 0.13f
+        val cx = size.width / 2f
+        val cy = size.height / 2f
+        val ringRadius = size.minDimension * 0.28f
+        val innerDotRadius = size.minDimension * 0.10f
+        drawCircle(
+            color = color,
+            radius = ringRadius,
+            center = Offset(cx, cy),
+            style = Stroke(width = sw),
+        )
+        drawCircle(
+            color = color,
+            radius = innerDotRadius,
+            center = Offset(cx, cy),
+        )
+        // Top, bottom, left, right crosshair ticks
+        drawLine(color, Offset(cx, size.height * 0.06f), Offset(cx, cy - ringRadius), strokeWidth = sw, cap = StrokeCap.Round)
+        drawLine(color, Offset(cx, cy + ringRadius), Offset(cx, size.height * 0.94f), strokeWidth = sw, cap = StrokeCap.Round)
+        drawLine(color, Offset(size.width * 0.06f, cy), Offset(cx - ringRadius, cy), strokeWidth = sw, cap = StrokeCap.Round)
+        drawLine(color, Offset(cx + ringRadius, cy), Offset(size.width * 0.94f, cy), strokeWidth = sw, cap = StrokeCap.Round)
     }
 }
 

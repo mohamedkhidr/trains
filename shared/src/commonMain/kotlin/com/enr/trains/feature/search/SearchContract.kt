@@ -1,6 +1,7 @@
 package com.enr.trains.feature.search
 
 import com.enr.trains.data.station.Station
+import com.enr.trains.data.station.formatDistanceKm
 import com.enr.trains.data.station.normalizeArabic
 import com.enr.trains.data.trainclass.TrainClass
 import kotlinx.datetime.LocalDate
@@ -21,6 +22,9 @@ object SearchCopy {
     const val ERROR_MISSING_STATIONS = "يرجى اختيار محطة القيام ومحطة الوصول أولاً."
     const val ERROR_SAME_STATION = "لا يمكن أن تكون محطة القيام هي نفسها محطة الوصول."
     const val ERROR_INVALID_TIME_RANGE = "وقت النهاية يجب أن يكون بعد وقت البداية."
+    const val ERROR_LOCATION_PERMISSION = "يرجى السماح بصلاحية الموقع لتحديد أقرب محطة لموقعك."
+    const val ERROR_LOCATION_DISABLED = "يرجى تفعيل خدمة الموقع (GPS) على الجهاز ثم المحاولة مرة أخرى."
+    const val ERROR_LOCATION_UNAVAILABLE = "تعذر تحديد موقعك الحالي. تأكد من الإشارة وحاول مرة أخرى."
     const val ALL_CLASSES_LABEL = "جميع الدرجات"
     const val SELECT_AT_LEAST_ONE_CLASS = "يرجى اختيار درجة واحدة على الأقل للمتابعة"
 }
@@ -43,6 +47,9 @@ data class SearchState(
     val customStartMinute: Int = DEFAULT_CUSTOM_START_MINUTE,
     val customEndMinute: Int = DEFAULT_CUSTOM_END_MINUTE,
     val holidayAndFridayOnly: Boolean = false,
+    val isLocatingNearestStation: Boolean = false,
+    val nearestStationDistanceKm: Double? = null,
+    val locationErrorMessage: String? = null,
     val swapCount: Int = 0,
     val validationError: SearchValidationError? = null,
     val loadErrorMessage: String? = null,
@@ -75,6 +82,13 @@ data class SearchState(
             val date = travelDate ?: todayDate ?: return "اليوم • اختر التاريخ"
             val today = todayDate ?: date
             return formatArabicTravelDate(date, today)
+        }
+
+    val nearestStationBannerText: String?
+        get() {
+            val distance = nearestStationDistanceKm ?: return null
+            val departure = departureStation ?: return null
+            return "أقرب محطة لموقعك: ${departure.arName} (${formatDistanceKm(distance)})"
         }
 }
 

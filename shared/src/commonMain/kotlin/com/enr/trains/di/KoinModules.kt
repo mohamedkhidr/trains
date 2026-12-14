@@ -63,6 +63,7 @@ val sharedModule: Module = module {
             stationRepository = get(),
             trainClassRepository = get(),
             preferencesStore = get(),
+            locationProvider = get(),
             dateProvider = get(),
             ioDispatcher = Dispatchers.IO,
         )

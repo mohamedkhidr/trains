@@ -11,6 +11,8 @@ import com.enr.trains.data.trainclass.TrainClassRepository
 import com.enr.trains.feature.search.SearchViewModel
 import com.enr.trains.feature.splash.SplashDelayer
 import com.enr.trains.feature.splash.SplashViewModel
+import com.enr.trains.platform.location.LocationProvider
+import com.enr.trains.platform.location.LocationResult
 import org.koin.core.context.startKoin
 import org.koin.core.context.stopKoin
 import org.koin.dsl.module
@@ -52,6 +54,11 @@ class KoinModulesTest {
                 object : SearchPreferencesStore {
                     override suspend fun loadSelection() = SavedStationSelection()
                     override suspend fun saveSelection(departureStationId: Long?, arrivalStationId: Long?) = Unit
+                }
+            }
+            single<LocationProvider> {
+                object : LocationProvider {
+                    override suspend fun getCurrentLocation(): LocationResult = LocationResult.Unavailable
                 }
             }
         }

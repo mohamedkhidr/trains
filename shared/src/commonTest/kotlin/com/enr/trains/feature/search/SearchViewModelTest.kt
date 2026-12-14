@@ -1,17 +1,22 @@
 package com.enr.trains.feature.search
 
+import com.enr.trains.data.station.GeoPoint
 import com.enr.trains.data.station.SavedStationSelection
 import com.enr.trains.data.station.SearchPreferencesStore
 import com.enr.trains.data.station.Station
 import com.enr.trains.data.station.StationRepository
 import com.enr.trains.data.trainclass.TrainClass
 import com.enr.trains.data.trainclass.TrainClassRepository
+import com.enr.trains.platform.location.LocationProvider
+import com.enr.trains.platform.location.LocationResult
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.LocalDate
 import org.orbitmvi.orbit.test.test
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
 
 class SearchViewModelTest {
 
@@ -62,6 +67,12 @@ class SearchViewModelTest {
         }
     }
 
+    private class FakeLocationProvider(
+        var nextResult: LocationResult = LocationResult.Unavailable,
+    ) : LocationProvider {
+        override suspend fun getCurrentLocation(): LocationResult = nextResult
+    }
+
     private class InMemorySearchPreferencesStore(
         initial: SavedStationSelection = SavedStationSelection(),
     ) : SearchPreferencesStore {
@@ -84,6 +95,7 @@ class SearchViewModelTest {
             stationRepository = FakeStationRepository(catalog),
             trainClassRepository = FakeTrainClassRepository(classCatalog),
             preferencesStore = InMemorySearchPreferencesStore(),
+            locationProvider = FakeLocationProvider(),
             dateProvider = fixedDateProvider,
             ioDispatcher = dispatcher,
         )
@@ -106,6 +118,112 @@ class SearchViewModelTest {
     }
 
     @Test
+    fun nearestStationGpsSuccessPersistsAndClearsOnManualPickOrSwap() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val prefs = InMemorySearchPreferencesStore()
+        val locationProvider = FakeLocationProvider(
+            nextResult = LocationResult.Success(GeoPoint(lat = 30.786, lng = 31.000)), // exact Tanta
+        )
+        val viewModel = SearchViewModel(
+            stationRepository = FakeStationRepository(catalog),
+            trainClassRepository = FakeTrainClassRepository(classCatalog),
+            preferencesStore = prefs,
+            locationProvider = locationProvider,
+            dateProvider = fixedDateProvider,
+            ioDispatcher = dispatcher,
+        )
+
+        viewModel.test(this, initialState = baseInitialState()) {
+            runOnCreate()
+            expectState {
+                copy(
+                    isLoadingStations = false,
+                    stations = catalog,
+                    trainClasses = classCatalog,
+                    departureStation = cairo,
+                    arrivalStation = alexandria,
+                )
+            }
+
+            containerHost.requestNearestStation()
+            expectState { copy(isLocatingNearestStation = true) }
+            expectState {
+                val expected = copy(
+                    departureStation = tanta,
+                    isLocatingNearestStation = false,
+                    nearestStationDistanceKm = 0.0,
+                    locationErrorMessage = null,
+                )
+                assertNotNull(expected.nearestStationBannerText)
+                assertTrue(expected.nearestStationBannerText!!.contains("طنطا"))
+                expected
+            }
+            assertEquals(SavedStationSelection(tanta.id, alexandria.id), prefs.current)
+
+            // Swapping clears GPS confirmation distance
+            containerHost.swapStations()
+            expectState {
+                copy(
+                    departureStation = alexandria,
+                    arrivalStation = tanta,
+                    nearestStationDistanceKm = null,
+                    swapCount = 1,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun nearestStationGpsErrorsDisplayClearArabicGuidance() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val locationProvider = FakeLocationProvider(LocationResult.PermissionDenied)
+        val viewModel = SearchViewModel(
+            stationRepository = FakeStationRepository(catalog),
+            trainClassRepository = FakeTrainClassRepository(classCatalog),
+            preferencesStore = InMemorySearchPreferencesStore(),
+            locationProvider = locationProvider,
+            dateProvider = fixedDateProvider,
+            ioDispatcher = dispatcher,
+        )
+
+        viewModel.test(this, initialState = baseInitialState()) {
+            runOnCreate()
+            expectState {
+                copy(
+                    isLoadingStations = false,
+                    stations = catalog,
+                    trainClasses = classCatalog,
+                    departureStation = cairo,
+                    arrivalStation = alexandria,
+                )
+            }
+
+            containerHost.onLocationPermissionDenied()
+            expectState { copy(locationErrorMessage = SearchCopy.ERROR_LOCATION_PERMISSION) }
+
+            locationProvider.nextResult = LocationResult.LocationDisabled
+            containerHost.requestNearestStation()
+            expectState { copy(isLocatingNearestStation = true, locationErrorMessage = null) }
+            expectState {
+                copy(
+                    isLocatingNearestStation = false,
+                    locationErrorMessage = SearchCopy.ERROR_LOCATION_DISABLED,
+                )
+            }
+
+            locationProvider.nextResult = LocationResult.Unavailable
+            containerHost.requestNearestStation()
+            expectState { copy(isLocatingNearestStation = true, locationErrorMessage = null) }
+            expectState {
+                copy(
+                    isLocatingNearestStation = false,
+                    locationErrorMessage = SearchCopy.ERROR_LOCATION_UNAVAILABLE,
+                )
+            }
+        }
+    }
+
+    @Test
     fun restoresSavedStationSelectionFromPreferences() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val prefs = InMemorySearchPreferencesStore(
@@ -115,6 +233,7 @@ class SearchViewModelTest {
             stationRepository = FakeStationRepository(catalog),
             trainClassRepository = FakeTrainClassRepository(classCatalog),
             preferencesStore = prefs,
+            locationProvider = FakeLocationProvider(),
             dateProvider = fixedDateProvider,
             ioDispatcher = dispatcher,
         )
@@ -142,6 +261,7 @@ class SearchViewModelTest {
             stationRepository = repo,
             trainClassRepository = FakeTrainClassRepository(classCatalog),
             preferencesStore = InMemorySearchPreferencesStore(),
+            locationProvider = FakeLocationProvider(),
             dateProvider = fixedDateProvider,
             ioDispatcher = dispatcher,
         )
@@ -183,6 +303,7 @@ class SearchViewModelTest {
             stationRepository = FakeStationRepository(catalog),
             trainClassRepository = FakeTrainClassRepository(classCatalog),
             preferencesStore = InMemorySearchPreferencesStore(),
+            locationProvider = FakeLocationProvider(),
             dateProvider = fixedDateProvider,
             ioDispatcher = dispatcher,
         )
@@ -254,6 +375,7 @@ class SearchViewModelTest {
             stationRepository = FakeStationRepository(catalog),
             trainClassRepository = FakeTrainClassRepository(classCatalog),
             preferencesStore = InMemorySearchPreferencesStore(),
+            locationProvider = FakeLocationProvider(),
             dateProvider = fixedDateProvider,
             ioDispatcher = dispatcher,
         )
@@ -273,11 +395,10 @@ class SearchViewModelTest {
                 )
             }
 
-            // Open date picker, past date ignored, future date accepted
             containerHost.openDatePicker()
             expectState { copy(isDatePickerOpen = true) }
 
-            containerHost.selectTravelDate(pastDate) // ignored
+            containerHost.selectTravelDate(pastDate)
             containerHost.selectTravelDate(fridayDate)
             expectState {
                 val next = copy(travelDate = fridayDate, isDatePickerOpen = false)
@@ -285,7 +406,6 @@ class SearchViewModelTest {
                 next
             }
 
-            // Switch time-of-day pills & test invalid custom window rejection
             containerHost.selectTimeOfDay(TimeOfDayFilter.MORNING)
             expectState { copy(timeOfDayFilter = TimeOfDayFilter.MORNING) }
 
@@ -298,7 +418,6 @@ class SearchViewModelTest {
             containerHost.submitSearch()
             expectState { copy(validationError = SearchValidationError.INVALID_CUSTOM_TIME_RANGE) }
 
-            // Fix custom range & toggle holiday checkbox -> submits cleanly
             containerHost.updateCustomTimeRange(startMinute = 7 * 60, endMinute = 15 * 60)
             expectState {
                 copy(
@@ -336,6 +455,7 @@ class SearchViewModelTest {
             stationRepository = FakeStationRepository(catalog),
             trainClassRepository = FakeTrainClassRepository(classCatalog),
             preferencesStore = InMemorySearchPreferencesStore(),
+            locationProvider = FakeLocationProvider(),
             dateProvider = fixedDateProvider,
             ioDispatcher = dispatcher,
         )
@@ -418,6 +538,7 @@ class SearchViewModelTest {
             stationRepository = FakeStationRepository(catalog),
             trainClassRepository = FakeTrainClassRepository(classCatalog),
             preferencesStore = prefs,
+            locationProvider = FakeLocationProvider(),
             dateProvider = fixedDateProvider,
             ioDispatcher = dispatcher,
         )
@@ -484,6 +605,7 @@ class SearchViewModelTest {
             stationRepository = FakeStationRepository(catalog),
             trainClassRepository = FakeTrainClassRepository(classCatalog),
             preferencesStore = prefs,
+            locationProvider = FakeLocationProvider(),
             dateProvider = fixedDateProvider,
             ioDispatcher = dispatcher,
         )
@@ -522,6 +644,7 @@ class SearchViewModelTest {
             stationRepository = FakeStationRepository(catalog),
             trainClassRepository = FakeTrainClassRepository(classCatalog),
             preferencesStore = prefs,
+            locationProvider = FakeLocationProvider(),
             dateProvider = fixedDateProvider,
             ioDispatcher = dispatcher,
         )
