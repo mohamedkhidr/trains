@@ -33,6 +33,9 @@ object NileRailTokens {
     val TextSecondary = Color(0xFF9CA3AF)
     val OnSurfaceVariant = Color(0xFFBBCABF)
     val WarningAmber = Color(0xFFF59E0B)
+    val InfoSky = Color(0xFF38BDF8)
+    val RussianStripeRed = Color(0xFFDC2626)
+    val RussianStripeBlue = Color(0xFF2563EB)
     val ErrorCoral = Color(0xFFEF4444)
     val CornerRadius = 8.dp
 }

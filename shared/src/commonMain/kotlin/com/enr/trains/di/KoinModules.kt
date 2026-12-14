@@ -11,6 +11,8 @@ import com.enr.trains.data.station.BundledSqliteStationRepository
 import com.enr.trains.data.station.RoomSearchPreferencesStore
 import com.enr.trains.data.station.SearchPreferencesStore
 import com.enr.trains.data.station.StationRepository
+import com.enr.trains.data.timetable.BundledSqliteTimetableRepository
+import com.enr.trains.data.timetable.TimetableRepository
 import com.enr.trains.data.train.BundledSqliteTrainLookupRepository
 import com.enr.trains.data.train.TrainLookupRepository
 import com.enr.trains.data.trainclass.BundledSqliteTrainClassRepository
@@ -21,6 +23,7 @@ import com.enr.trains.feature.search.SystemSearchDateProvider
 import com.enr.trains.feature.splash.DefaultSplashDelayer
 import com.enr.trains.feature.splash.SplashDelayer
 import com.enr.trains.feature.splash.SplashViewModel
+import com.enr.trains.feature.timetable.TimetableViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import org.koin.core.context.startKoin
@@ -49,6 +52,7 @@ val sharedModule: Module = module {
     single<StationRepository> { BundledSqliteStationRepository(catalogFileProvider = get()) }
     single<TrainClassRepository> { BundledSqliteTrainClassRepository(catalogFileProvider = get()) }
     single<TrainLookupRepository> { BundledSqliteTrainLookupRepository(catalogFileProvider = get()) }
+    single<TimetableRepository> { BundledSqliteTimetableRepository(catalogFileProvider = get()) }
     single<SearchPreferencesStore> {
         RoomSearchPreferencesStore(preferenceDao = get<EnrUserDatabase>().preferenceDao())
     }
@@ -69,6 +73,12 @@ val sharedModule: Module = module {
             preferencesStore = get(),
             locationProvider = get(),
             dateProvider = get(),
+            ioDispatcher = Dispatchers.IO,
+        )
+    }
+    viewModel {
+        TimetableViewModel(
+            timetableRepository = get(),
             ioDispatcher = Dispatchers.IO,
         )
     }

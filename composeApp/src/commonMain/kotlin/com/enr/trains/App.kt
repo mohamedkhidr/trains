@@ -1,11 +1,13 @@
 package com.enr.trains
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
+import com.enr.trains.data.timetable.TimetableQuery
 import com.enr.trains.feature.search.SearchScreen
 import com.enr.trains.feature.search.SearchSideEffect
 import com.enr.trains.feature.search.SearchViewModel
@@ -14,7 +16,9 @@ import com.enr.trains.feature.search.TimeOfDayFilter
 import com.enr.trains.feature.splash.SplashScreen
 import com.enr.trains.feature.splash.SplashSideEffect
 import com.enr.trains.feature.splash.SplashViewModel
-import com.enr.trains.feature.timetable.TimetablePlaceholderScreen
+import com.enr.trains.feature.timetable.TimetableScreen
+import com.enr.trains.feature.timetable.TimetableSideEffect
+import com.enr.trains.feature.timetable.TimetableViewModel
 import com.enr.trains.feature.traindetail.TrainDetailPlaceholderScreen
 import com.enr.trains.navigation.AppRoute
 import com.enr.trains.platform.rememberLocationPermissionRequester
@@ -140,23 +144,68 @@ fun App() {
 
             composable<AppRoute.Timetable> { backStackEntry ->
                 val route = backStackEntry.toRoute<AppRoute.Timetable>()
-                val selectedClassCount = route.selectedClassIdsCsv
+                val viewModel = koinViewModel<TimetableViewModel>()
+                val state by viewModel.collectAsState()
+
+                val selectedClassIds = route.selectedClassIdsCsv
                     .split(",")
-                    .count { it.isNotBlank() }
+                    .mapNotNull { it.trim().toLongOrNull() }
+                    .toSet()
                 val timeOfDayFilter = TimeOfDayFilter.entries
                     .firstOrNull { it.name == route.timeOfDayFilterName }
                     ?: TimeOfDayFilter.ALL
 
-                TimetablePlaceholderScreen(
-                    departureStationName = route.departureStationName,
-                    arrivalStationName = route.arrivalStationName,
-                    selectedClassCount = selectedClassCount,
-                    travelDateIso = route.travelDateIso,
-                    timeOfDayFilter = timeOfDayFilter,
-                    customStartMinute = route.customStartMinute,
-                    customEndMinute = route.customEndMinute,
-                    holidayAndFridayOnly = route.holidayAndFridayOnly,
-                    onBack = { navController.popBackStack() },
+                LaunchedEffect(route) {
+                    viewModel.loadTimetable(
+                        TimetableQuery(
+                            departureStationId = route.departureStationId,
+                            departureStationName = route.departureStationName,
+                            arrivalStationId = route.arrivalStationId,
+                            arrivalStationName = route.arrivalStationName,
+                            selectedClassIds = selectedClassIds,
+                            travelDateIso = route.travelDateIso,
+                            timeOfDayFilter = timeOfDayFilter,
+                            customStartMinute = route.customStartMinute,
+                            customEndMinute = route.customEndMinute,
+                            holidayAndFridayOnly = route.holidayAndFridayOnly,
+                        ),
+                    )
+                }
+
+                viewModel.collectSideEffect { sideEffect ->
+                    when (sideEffect) {
+                        TimetableSideEffect.NavigateBack -> {
+                            navController.popBackStack()
+                        }
+
+                        is TimetableSideEffect.NavigateToTrainDetail -> {
+                            navController.navigate(
+                                AppRoute.TrainDetail(
+                                    trainId = sideEffect.trainId,
+                                    trainNumber = sideEffect.trainNumber,
+                                    classArName = sideEffect.classArName,
+                                    originStationName = sideEffect.originStationName,
+                                    destinationStationName = sideEffect.destinationStationName,
+                                    departureMinute = sideEffect.departureMinute,
+                                    arrivalMinute = sideEffect.arrivalMinute,
+                                    stopCount = sideEffect.stopCount,
+                                    info = sideEffect.info,
+                                    runsOnFridays = sideEffect.runsOnFridays,
+                                    runsOnHolidays = sideEffect.runsOnHolidays,
+                                    onlyFridaysHolidays = sideEffect.onlyFridaysHolidays,
+                                ),
+                            )
+                        }
+                    }
+                }
+
+                TimetableScreen(
+                    state = state,
+                    onBack = viewModel::navigateBack,
+                    onReverseRoute = viewModel::reverseRoute,
+                    onToggleCardExpanded = viewModel::toggleCardExpanded,
+                    onOpenTrainDetail = viewModel::openTrainDetail,
+                    onRetry = viewModel::retry,
                 )
             }
 

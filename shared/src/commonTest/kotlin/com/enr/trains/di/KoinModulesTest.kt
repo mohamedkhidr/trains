@@ -6,6 +6,9 @@ import com.enr.trains.data.station.SavedStationSelection
 import com.enr.trains.data.station.SearchPreferencesStore
 import com.enr.trains.data.station.Station
 import com.enr.trains.data.station.StationRepository
+import com.enr.trains.data.timetable.TimetableQuery
+import com.enr.trains.data.timetable.TimetableRepository
+import com.enr.trains.data.timetable.TimetableTrainItem
 import com.enr.trains.data.train.TrainLookupRepository
 import com.enr.trains.data.train.TrainSummary
 import com.enr.trains.data.trainclass.TrainClass
@@ -13,6 +16,7 @@ import com.enr.trains.data.trainclass.TrainClassRepository
 import com.enr.trains.feature.search.SearchViewModel
 import com.enr.trains.feature.splash.SplashDelayer
 import com.enr.trains.feature.splash.SplashViewModel
+import com.enr.trains.feature.timetable.TimetableViewModel
 import com.enr.trains.platform.location.LocationProvider
 import com.enr.trains.platform.location.LocationResult
 import org.koin.core.context.startKoin
@@ -57,6 +61,11 @@ class KoinModulesTest {
                     override suspend fun getAllTrains(): List<TrainSummary> = emptyList()
                 }
             }
+            single<TimetableRepository> {
+                object : TimetableRepository {
+                    override suspend fun getTrainsForRoute(query: TimetableQuery): List<TimetableTrainItem> = emptyList()
+                }
+            }
             single<SearchPreferencesStore> {
                 object : SearchPreferencesStore {
                     override suspend fun loadSelection() = SavedStationSelection()
@@ -78,9 +87,11 @@ class KoinModulesTest {
         val delayer = koinApp.koin.get<SplashDelayer>()
         val splashViewModel = koinApp.koin.get<SplashViewModel>()
         val searchViewModel = koinApp.koin.get<SearchViewModel>()
+        val timetableViewModel = koinApp.koin.get<TimetableViewModel>()
 
         assertNotNull(delayer)
         assertNotNull(splashViewModel)
         assertNotNull(searchViewModel)
+        assertNotNull(timetableViewModel)
     }
 }
