@@ -15,5 +15,6 @@ sealed interface AppRoute {
         val departureStationName: String,
         val arrivalStationId: Long,
         val arrivalStationName: String,
+        val selectedClassIdsCsv: String = "",
     ) : AppRoute
 }

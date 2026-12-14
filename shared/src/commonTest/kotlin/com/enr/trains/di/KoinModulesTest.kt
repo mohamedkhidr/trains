@@ -6,6 +6,8 @@ import com.enr.trains.data.station.SavedStationSelection
 import com.enr.trains.data.station.SearchPreferencesStore
 import com.enr.trains.data.station.Station
 import com.enr.trains.data.station.StationRepository
+import com.enr.trains.data.trainclass.TrainClass
+import com.enr.trains.data.trainclass.TrainClassRepository
 import com.enr.trains.feature.search.SearchViewModel
 import com.enr.trains.feature.splash.SplashDelayer
 import com.enr.trains.feature.splash.SplashViewModel
@@ -39,6 +41,11 @@ class KoinModulesTest {
                 object : StationRepository {
                     override suspend fun getDisplayableStations(): List<Station> = emptyList()
                     override suspend fun getStationById(id: Long): Station? = null
+                }
+            }
+            single<TrainClassRepository> {
+                object : TrainClassRepository {
+                    override suspend fun getAllClasses(): List<TrainClass> = emptyList()
                 }
             }
             single<SearchPreferencesStore> {

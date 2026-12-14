@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import com.enr.trains.data.station.SearchPreferencesStore
 import com.enr.trains.data.station.Station
 import com.enr.trains.data.station.StationRepository
+import com.enr.trains.data.trainclass.TrainClassRepository
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -13,6 +14,7 @@ import org.orbitmvi.orbit.viewmodel.container
 
 class SearchViewModel(
     private val stationRepository: StationRepository,
+    private val trainClassRepository: TrainClassRepository,
     private val preferencesStore: SearchPreferencesStore,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) : ViewModel(), ContainerHost<SearchState, SearchSideEffect> {
@@ -40,6 +42,10 @@ class SearchViewModel(
                 error("No displayable stations found in catalog")
             }
 
+            val trainClasses = withContext(ioDispatcher) {
+                trainClassRepository.getAllClasses()
+            }
+
             val savedSelection = withContext(ioDispatcher) {
                 preferencesStore.loadSelection()
             }
@@ -65,6 +71,7 @@ class SearchViewModel(
                 state.copy(
                     isLoadingStations = false,
                     stations = stations,
+                    trainClasses = trainClasses,
                     departureStation = departure,
                     arrivalStation = arrival,
                     loadErrorMessage = null,
@@ -84,15 +91,33 @@ class SearchViewModel(
         reduce {
             state.copy(
                 activePickerSlot = slot,
+                stationSearchQuery = "",
                 validationError = null,
             )
         }
     }
 
     fun dismissStationPicker() = intent {
-        if (state.activePickerSlot == null) return@intent
+        if (state.activePickerSlot == null && state.stationSearchQuery.isEmpty()) return@intent
         reduce {
-            state.copy(activePickerSlot = null)
+            state.copy(
+                activePickerSlot = null,
+                stationSearchQuery = "",
+            )
+        }
+    }
+
+    fun updateStationQuery(query: String) = intent {
+        if (state.stationSearchQuery == query) return@intent
+        reduce {
+            state.copy(stationSearchQuery = query)
+        }
+    }
+
+    fun clearStationQuery() = intent {
+        if (state.stationSearchQuery.isEmpty()) return@intent
+        reduce {
+            state.copy(stationSearchQuery = "")
         }
     }
 
@@ -106,11 +131,74 @@ class SearchViewModel(
                 departureStation = newDeparture,
                 arrivalStation = newArrival,
                 activePickerSlot = null,
+                stationSearchQuery = "",
                 validationError = null,
             )
         }
 
         persistSelection(newDeparture?.id, newArrival?.id)
+    }
+
+    fun openClassModal() = intent {
+        val initialDraft = if (state.selectedClassIds.isEmpty()) {
+            state.trainClasses.map { it.id }.toSet()
+        } else {
+            state.selectedClassIds
+        }
+        reduce {
+            state.copy(
+                isClassModalOpen = true,
+                draftSelectedClassIds = initialDraft,
+                validationError = null,
+            )
+        }
+    }
+
+    fun dismissClassModal() = intent {
+        if (!state.isClassModalOpen) return@intent
+        reduce {
+            state.copy(isClassModalOpen = false)
+        }
+    }
+
+    fun toggleClassSelection(classId: Long) = intent {
+        val updated = if (classId in state.draftSelectedClassIds) {
+            state.draftSelectedClassIds - classId
+        } else {
+            state.draftSelectedClassIds + classId
+        }
+        reduce {
+            state.copy(draftSelectedClassIds = updated)
+        }
+    }
+
+    fun toggleAllClasses() = intent {
+        if (state.trainClasses.isEmpty()) return@intent
+        val allIds = state.trainClasses.map { it.id }.toSet()
+        val updated = if (state.draftSelectedClassIds.size == allIds.size) {
+            emptySet()
+        } else {
+            allIds
+        }
+        reduce {
+            state.copy(draftSelectedClassIds = updated)
+        }
+    }
+
+    fun applyClassSelection() = intent {
+        if (state.draftSelectedClassIds.isEmpty()) return@intent
+        val allIdsCount = state.trainClasses.size
+        val committed = if (allIdsCount > 0 && state.draftSelectedClassIds.size >= allIdsCount) {
+            emptySet()
+        } else {
+            state.draftSelectedClassIds
+        }
+        reduce {
+            state.copy(
+                selectedClassIds = committed,
+                isClassModalOpen = false,
+            )
+        }
     }
 
     fun swapStations() = intent {
@@ -154,6 +242,7 @@ class SearchViewModel(
                         departureStationName = departure.arName,
                         arrivalStationId = arrival.id,
                         arrivalStationName = arrival.arName,
+                        selectedClassIds = state.selectedClassIds.sorted(),
                     ),
                 )
             }

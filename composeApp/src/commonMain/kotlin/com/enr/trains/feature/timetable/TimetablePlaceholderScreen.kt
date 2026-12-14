@@ -27,16 +27,23 @@ import androidx.compose.ui.unit.sp
 import com.enr.trains.theme.NileRailTokens
 
 /**
- * Minimal Timetable destination placeholder unlocked after US-2.1 Search navigation.
+ * Minimal Timetable destination placeholder unlocked after US-2.1 / US-2.5 Search navigation.
  * Replaced by full train timetable cards and filters in US-3.1..US-3.4.
  */
 @Composable
 fun TimetablePlaceholderScreen(
     departureStationName: String,
     arrivalStationName: String,
+    selectedClassCount: Int,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val classFilterSummary = when {
+        selectedClassCount <= 0 -> "الدرجة: جميع الدرجات"
+        selectedClassCount == 1 -> "الدرجة: درجة واحدة محددة"
+        else -> "الدرجة: $selectedClassCount درجات محددة"
+    }
+
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -116,6 +123,13 @@ fun TimetablePlaceholderScreen(
                         }
                     }
                 }
+
+                Text(
+                    text = classFilterSummary,
+                    color = NileRailTokens.PrimaryGlow,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
 
                 Text(
                     text = "ستظهر قائمة القطارات والمواعيد الكاملة لهذه الرحلة عند تنفيذ قصص جدول المواعيد (US-3.1).",

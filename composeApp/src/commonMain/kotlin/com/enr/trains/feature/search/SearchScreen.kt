@@ -10,7 +10,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,13 +19,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -34,12 +30,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -62,17 +55,23 @@ import androidx.compose.ui.unit.sp
 import com.enr.trains.data.station.Station
 import com.enr.trains.theme.NileRailTokens
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SearchScreen(
     state: SearchState,
     onDepartureClick: () -> Unit,
     onArrivalClick: () -> Unit,
     onSwapStations: () -> Unit,
+    onClassSelectorClick: () -> Unit,
     onSearchClick: () -> Unit,
     onRetryLoad: () -> Unit,
+    onStationQueryChange: (String) -> Unit,
+    onClearStationQuery: () -> Unit,
     onSelectStation: (Station) -> Unit,
     onDismissPicker: () -> Unit,
+    onToggleClass: (Long) -> Unit,
+    onToggleAllClasses: () -> Unit,
+    onApplyClasses: () -> Unit,
+    onDismissClassModal: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val swapRotation by animateFloatAsState(
@@ -95,13 +94,13 @@ fun SearchScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(NileRailTokens.BackgroundPrimary)
-            .safeDrawingPadding()
-            .padding(horizontal = 16.dp, vertical = 16.dp),
+            .background(NileRailTokens.BackgroundPrimary),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .safeDrawingPadding()
+                .padding(horizontal = 16.dp, vertical = 16.dp)
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -271,6 +270,59 @@ fun SearchScreen(
                                 }
                             }
 
+                            // Train Class Selector Trigger Row (الدرجة / Class)
+                            Surface(
+                                onClick = onClassSelectorClick,
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(NileRailTokens.CornerRadius),
+                                color = NileRailTokens.SurfaceContainer,
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (state.selectedClassIds.isNotEmpty()) {
+                                        NileRailTokens.AccentEmerald.copy(alpha = 0.55f)
+                                    } else {
+                                        NileRailTokens.SurfaceElevated
+                                    },
+                                ),
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = "الدرجة / Class",
+                                        color = NileRailTokens.OnSurface,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        Text(
+                                            text = state.selectedClassesSummary,
+                                            color = if (state.selectedClassIds.isNotEmpty()) {
+                                                NileRailTokens.PrimaryGlow
+                                            } else {
+                                                NileRailTokens.TextSecondary
+                                            },
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        ClassStarIcon(
+                                            color = NileRailTokens.PrimaryGlow,
+                                            modifier = Modifier.size(14.dp),
+                                        )
+                                    }
+                                }
+                            }
+
                             val validationMessage = when (state.validationError) {
                                 SearchValidationError.MISSING_STATIONS -> SearchCopy.ERROR_MISSING_STATIONS
                                 SearchValidationError.SAME_STATION -> SearchCopy.ERROR_SAME_STATION
@@ -312,117 +364,33 @@ fun SearchScreen(
                 }
             }
         }
-    }
-
-    val activeSlot = state.activePickerSlot
-    if (activeSlot != null) {
-        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        val selectedId = when (activeSlot) {
-            StationSlot.DEPARTURE -> state.departureStation?.id
-            StationSlot.ARRIVAL -> state.arrivalStation?.id
-        }
-        val title = when (activeSlot) {
-            StationSlot.DEPARTURE -> "محطة القيام"
-            StationSlot.ARRIVAL -> "محطة الوصول"
-        }
-
-        ModalBottomSheet(
-            onDismissRequest = onDismissPicker,
-            sheetState = sheetState,
-            containerColor = NileRailTokens.SurfaceCard,
-            contentColor = NileRailTokens.TextPrimary,
-            shape = RoundedCornerShape(
-                topStart = NileRailTokens.CornerRadius,
-                topEnd = NileRailTokens.CornerRadius,
-            ),
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 520.dp)
-                    .padding(horizontal = 16.dp)
-                    .padding(bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = title,
-                        color = NileRailTokens.TextPrimary,
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    Text(
-                        text = "${state.stations.size} محطة",
-                        color = NileRailTokens.TextSecondary,
-                        fontSize = 12.sp,
-                    )
-                }
-
-                HorizontalDivider(color = NileRailTokens.SurfaceElevated, thickness = 1.dp)
-
-                LazyColumn(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    items(
-                        items = state.stations,
-                        key = { it.id },
-                    ) { station ->
-                        val isSelected = station.id == selectedId
-                        Surface(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(NileRailTokens.CornerRadius))
-                                .clickable { onSelectStation(station) },
-                            shape = RoundedCornerShape(NileRailTokens.CornerRadius),
-                            color = if (isSelected) {
-                                NileRailTokens.AccentEmeraldMuted.copy(alpha = 0.55f)
-                            } else {
-                                NileRailTokens.SurfaceContainer
-                            },
-                            border = BorderStroke(
-                                1.dp,
-                                if (isSelected) {
-                                    NileRailTokens.AccentEmerald
-                                } else {
-                                    NileRailTokens.SurfaceElevated
-                                },
-                            ),
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    text = station.arName,
-                                    color = if (isSelected) {
-                                        NileRailTokens.PrimaryGlow
-                                    } else {
-                                        NileRailTokens.TextPrimary
-                                    },
-                                    fontSize = 15.sp,
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                )
-                                if (isSelected) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(8.dp)
-                                            .clip(CircleShape)
-                                            .background(NileRailTokens.AccentEmerald),
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
+        val activeSlot = state.activePickerSlot
+        if (activeSlot != null) {
+            val selectedId = when (activeSlot) {
+                StationSlot.DEPARTURE -> state.departureStation?.id
+                StationSlot.ARRIVAL -> state.arrivalStation?.id
             }
+            StationSelectorModal(
+                slot = activeSlot,
+                stations = state.filteredStations,
+                selectedStationId = selectedId,
+                query = state.stationSearchQuery,
+                onQueryChange = onStationQueryChange,
+                onClearQuery = onClearStationQuery,
+                onSelectStation = onSelectStation,
+                onDismiss = onDismissPicker,
+            )
+        }
+
+        if (state.isClassModalOpen) {
+            TrainClassSelectorModal(
+                trainClasses = state.trainClasses,
+                draftSelectedIds = state.draftSelectedClassIds,
+                onToggleClass = onToggleClass,
+                onToggleAll = onToggleAllClasses,
+                onApply = onApplyClasses,
+                onDismiss = onDismissClassModal,
+            )
         }
     }
 }
@@ -536,6 +504,31 @@ private fun ErrorBanner(message: String) {
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp, vertical = 10.dp),
         )
+    }
+}
+
+@Composable
+private fun ClassStarIcon(
+    color: Color,
+    modifier: Modifier = Modifier,
+) {
+    Canvas(modifier = modifier) {
+        val cx = size.width / 2f
+        val cy = size.height / 2f
+        val outer = size.minDimension * 0.48f
+        val inner = outer * 0.44f
+        val path = Path().apply {
+            moveTo(cx, cy - outer)
+            lineTo(cx + inner * 0.6f, cy - inner * 0.6f)
+            lineTo(cx + outer, cy)
+            lineTo(cx + inner * 0.6f, cy + inner * 0.6f)
+            lineTo(cx, cy + outer)
+            lineTo(cx - inner * 0.6f, cy + inner * 0.6f)
+            lineTo(cx - outer, cy)
+            lineTo(cx - inner * 0.6f, cy - inner * 0.6f)
+            close()
+        }
+        drawPath(path = path, color = color)
     }
 }
 

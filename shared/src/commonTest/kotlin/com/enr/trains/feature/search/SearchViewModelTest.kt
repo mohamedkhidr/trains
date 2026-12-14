@@ -4,6 +4,8 @@ import com.enr.trains.data.station.SavedStationSelection
 import com.enr.trains.data.station.SearchPreferencesStore
 import com.enr.trains.data.station.Station
 import com.enr.trains.data.station.StationRepository
+import com.enr.trains.data.trainclass.TrainClass
+import com.enr.trains.data.trainclass.TrainClassRepository
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.orbitmvi.orbit.test.test
@@ -19,6 +21,11 @@ class SearchViewModelTest {
 
     private val catalog = listOf(aswan, alexandria, cairo, tanta)
 
+    private val acClass = TrainClass(3L, "مكيف", "Air Conditioned")
+    private val vipClass = TrainClass(5L, "خدمه خاصه", "VIP")
+    private val talgoClass = TrainClass(11L, "تالجو", "Talgo")
+    private val classCatalog = listOf(acClass, vipClass, talgoClass)
+
     private class FakeStationRepository(
         var stations: List<Station>,
         var shouldFail: Boolean = false,
@@ -31,6 +38,16 @@ class SearchViewModelTest {
         override suspend fun getStationById(id: Long): Station? {
             if (shouldFail) error("SQLite read error")
             return stations.firstOrNull { it.id == id }
+        }
+    }
+
+    private class FakeTrainClassRepository(
+        var classes: List<TrainClass>,
+        var shouldFail: Boolean = false,
+    ) : TrainClassRepository {
+        override suspend fun getAllClasses(): List<TrainClass> {
+            if (shouldFail) error("SQLite class read error")
+            return classes
         }
     }
 
@@ -50,10 +67,11 @@ class SearchViewModelTest {
     }
 
     @Test
-    fun firstLaunchDefaultsToCairoAndAlexandria() = runTest {
+    fun firstLaunchDefaultsToCairoAndAlexandriaAndLoadsTrainClasses() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val viewModel = SearchViewModel(
             stationRepository = FakeStationRepository(catalog),
+            trainClassRepository = FakeTrainClassRepository(classCatalog),
             preferencesStore = InMemorySearchPreferencesStore(),
             ioDispatcher = dispatcher,
         )
@@ -64,6 +82,7 @@ class SearchViewModelTest {
                 copy(
                     isLoadingStations = false,
                     stations = catalog,
+                    trainClasses = classCatalog,
                     departureStation = cairo,
                     arrivalStation = alexandria,
                     loadErrorMessage = null,
@@ -80,6 +99,7 @@ class SearchViewModelTest {
         )
         val viewModel = SearchViewModel(
             stationRepository = FakeStationRepository(catalog),
+            trainClassRepository = FakeTrainClassRepository(classCatalog),
             preferencesStore = prefs,
             ioDispatcher = dispatcher,
         )
@@ -90,6 +110,7 @@ class SearchViewModelTest {
                 copy(
                     isLoadingStations = false,
                     stations = catalog,
+                    trainClasses = classCatalog,
                     departureStation = tanta,
                     arrivalStation = aswan,
                     loadErrorMessage = null,
@@ -104,6 +125,7 @@ class SearchViewModelTest {
         val repo = FakeStationRepository(catalog, shouldFail = true)
         val viewModel = SearchViewModel(
             stationRepository = repo,
+            trainClassRepository = FakeTrainClassRepository(classCatalog),
             preferencesStore = InMemorySearchPreferencesStore(),
             ioDispatcher = dispatcher,
         )
@@ -129,6 +151,7 @@ class SearchViewModelTest {
                 copy(
                     isLoadingStations = false,
                     stations = catalog,
+                    trainClasses = classCatalog,
                     departureStation = cairo,
                     arrivalStation = alexandria,
                     loadErrorMessage = null,
@@ -138,11 +161,162 @@ class SearchViewModelTest {
     }
 
     @Test
+    fun stationSearchFiltersByNormalizedArabicAndResetsOnSelectOrDismiss() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val viewModel = SearchViewModel(
+            stationRepository = FakeStationRepository(catalog),
+            trainClassRepository = FakeTrainClassRepository(classCatalog),
+            preferencesStore = InMemorySearchPreferencesStore(),
+            ioDispatcher = dispatcher,
+        )
+
+        viewModel.test(this, initialState = SearchState()) {
+            runOnCreate()
+            expectState {
+                copy(
+                    isLoadingStations = false,
+                    stations = catalog,
+                    trainClasses = classCatalog,
+                    departureStation = cairo,
+                    arrivalStation = alexandria,
+                )
+            }
+
+            containerHost.openStationPicker(StationSlot.DEPARTURE)
+            expectState { copy(activePickerSlot = StationSlot.DEPARTURE, stationSearchQuery = "") }
+
+            containerHost.updateStationQuery("اسوان")
+            expectState {
+                val next = copy(stationSearchQuery = "اسوان")
+                assertEquals(listOf(aswan), next.filteredStations)
+                next
+            }
+
+            containerHost.clearStationQuery()
+            expectState {
+                val next = copy(stationSearchQuery = "")
+                assertEquals(catalog, next.filteredStations)
+                next
+            }
+
+            containerHost.updateStationQuery("الاسكندرية")
+            expectState {
+                val next = copy(stationSearchQuery = "الاسكندرية")
+                assertEquals(listOf(alexandria), next.filteredStations)
+                next
+            }
+
+            containerHost.dismissStationPicker()
+            expectState { copy(activePickerSlot = null, stationSearchQuery = "") }
+
+            containerHost.openStationPicker(StationSlot.ARRIVAL)
+            expectState { copy(activePickerSlot = StationSlot.ARRIVAL, stationSearchQuery = "") }
+
+            containerHost.updateStationQuery("tanta")
+            expectState {
+                val next = copy(stationSearchQuery = "tanta")
+                assertEquals(listOf(tanta), next.filteredStations)
+                next
+            }
+
+            containerHost.selectStation(tanta)
+            expectState {
+                copy(
+                    arrivalStation = tanta,
+                    activePickerSlot = null,
+                    stationSearchQuery = "",
+                )
+            }
+        }
+    }
+
+    @Test
+    fun classModalDraftCommitDismissAndZeroSelectionGuardWorkCorrectly() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val viewModel = SearchViewModel(
+            stationRepository = FakeStationRepository(catalog),
+            trainClassRepository = FakeTrainClassRepository(classCatalog),
+            preferencesStore = InMemorySearchPreferencesStore(),
+            ioDispatcher = dispatcher,
+        )
+
+        viewModel.test(this, initialState = SearchState()) {
+            runOnCreate()
+            expectState {
+                copy(
+                    isLoadingStations = false,
+                    stations = catalog,
+                    trainClasses = classCatalog,
+                    departureStation = cairo,
+                    arrivalStation = alexandria,
+                )
+            }
+
+            // Opens with all classes checked by default
+            containerHost.openClassModal()
+            expectState {
+                copy(
+                    isClassModalOpen = true,
+                    draftSelectedClassIds = setOf(acClass.id, vipClass.id, talgoClass.id),
+                )
+            }
+
+            // Toggle all clears draft; apply with 0 selected is a no-op
+            containerHost.toggleAllClasses()
+            expectState { copy(draftSelectedClassIds = emptySet()) }
+            containerHost.applyClassSelection()
+
+            // Pick 2 classes and apply
+            containerHost.toggleClassSelection(talgoClass.id)
+            expectState { copy(draftSelectedClassIds = setOf(talgoClass.id)) }
+
+            containerHost.toggleClassSelection(vipClass.id)
+            expectState { copy(draftSelectedClassIds = setOf(talgoClass.id, vipClass.id)) }
+
+            containerHost.applyClassSelection()
+            expectState {
+                val next = copy(
+                    selectedClassIds = setOf(talgoClass.id, vipClass.id),
+                    isClassModalOpen = false,
+                )
+                assertEquals("2 درجات", next.selectedClassesSummary)
+                next
+            }
+
+            // Reopen, mutate draft, then dismiss -> committed selection stays intact
+            containerHost.openClassModal()
+            expectState {
+                copy(
+                    isClassModalOpen = true,
+                    draftSelectedClassIds = setOf(talgoClass.id, vipClass.id),
+                )
+            }
+            containerHost.toggleAllClasses()
+            expectState { copy(draftSelectedClassIds = setOf(acClass.id, vipClass.id, talgoClass.id)) }
+            containerHost.dismissClassModal()
+            expectState { copy(isClassModalOpen = false) }
+
+            // Submit forwards sorted selected class IDs
+            containerHost.submitSearch()
+            expectSideEffect(
+                SearchSideEffect.NavigateToTimetable(
+                    departureStationId = cairo.id,
+                    departureStationName = cairo.arName,
+                    arrivalStationId = alexandria.id,
+                    arrivalStationName = alexandria.arName,
+                    selectedClassIds = listOf(vipClass.id, talgoClass.id),
+                ),
+            )
+        }
+    }
+
+    @Test
     fun selectingStationsAndSwappingPersistsChangesAndNavigatesToTimetable() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val prefs = InMemorySearchPreferencesStore()
         val viewModel = SearchViewModel(
             stationRepository = FakeStationRepository(catalog),
+            trainClassRepository = FakeTrainClassRepository(classCatalog),
             preferencesStore = prefs,
             ioDispatcher = dispatcher,
         )
@@ -153,6 +327,7 @@ class SearchViewModelTest {
                 copy(
                     isLoadingStations = false,
                     stations = catalog,
+                    trainClasses = classCatalog,
                     departureStation = cairo,
                     arrivalStation = alexandria,
                 )
@@ -187,6 +362,7 @@ class SearchViewModelTest {
                     departureStationName = alexandria.arName,
                     arrivalStationId = tanta.id,
                     arrivalStationName = tanta.arName,
+                    selectedClassIds = emptyList(),
                 ),
             )
         }
@@ -200,6 +376,7 @@ class SearchViewModelTest {
         )
         val viewModel = SearchViewModel(
             stationRepository = FakeStationRepository(catalog),
+            trainClassRepository = FakeTrainClassRepository(classCatalog),
             preferencesStore = prefs,
             ioDispatcher = dispatcher,
         )
@@ -210,6 +387,7 @@ class SearchViewModelTest {
                 copy(
                     isLoadingStations = false,
                     stations = catalog,
+                    trainClasses = classCatalog,
                     departureStation = cairo,
                     arrivalStation = null,
                 )
@@ -235,6 +413,7 @@ class SearchViewModelTest {
         )
         val viewModel = SearchViewModel(
             stationRepository = FakeStationRepository(catalog),
+            trainClassRepository = FakeTrainClassRepository(classCatalog),
             preferencesStore = prefs,
             ioDispatcher = dispatcher,
         )
@@ -245,6 +424,7 @@ class SearchViewModelTest {
                 copy(
                     isLoadingStations = false,
                     stations = catalog,
+                    trainClasses = classCatalog,
                     departureStation = cairo,
                     arrivalStation = null,
                 )

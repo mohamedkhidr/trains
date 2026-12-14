@@ -62,6 +62,7 @@ fun App() {
                                     departureStationName = sideEffect.departureStationName,
                                     arrivalStationId = sideEffect.arrivalStationId,
                                     arrivalStationName = sideEffect.arrivalStationName,
+                                    selectedClassIdsCsv = sideEffect.selectedClassIds.joinToString(","),
                                 ),
                             )
                         }
@@ -73,18 +74,29 @@ fun App() {
                     onDepartureClick = { viewModel.openStationPicker(StationSlot.DEPARTURE) },
                     onArrivalClick = { viewModel.openStationPicker(StationSlot.ARRIVAL) },
                     onSwapStations = viewModel::swapStations,
+                    onClassSelectorClick = viewModel::openClassModal,
                     onSearchClick = viewModel::submitSearch,
                     onRetryLoad = viewModel::loadStations,
+                    onStationQueryChange = viewModel::updateStationQuery,
+                    onClearStationQuery = viewModel::clearStationQuery,
                     onSelectStation = viewModel::selectStation,
                     onDismissPicker = viewModel::dismissStationPicker,
+                    onToggleClass = viewModel::toggleClassSelection,
+                    onToggleAllClasses = viewModel::toggleAllClasses,
+                    onApplyClasses = viewModel::applyClassSelection,
+                    onDismissClassModal = viewModel::dismissClassModal,
                 )
             }
 
             composable<AppRoute.Timetable> { backStackEntry ->
                 val route = backStackEntry.toRoute<AppRoute.Timetable>()
+                val selectedClassCount = route.selectedClassIdsCsv
+                    .split(",")
+                    .count { it.isNotBlank() }
                 TimetablePlaceholderScreen(
                     departureStationName = route.departureStationName,
                     arrivalStationName = route.arrivalStationName,
+                    selectedClassCount = selectedClassCount,
                     onBack = { navController.popBackStack() },
                 )
             }
