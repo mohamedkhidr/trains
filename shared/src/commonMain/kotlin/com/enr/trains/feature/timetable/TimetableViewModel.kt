@@ -13,6 +13,7 @@ import org.orbitmvi.orbit.viewmodel.container
 
 class TimetableViewModel(
     private val timetableRepository: TimetableRepository,
+    private val clockProvider: TimetableClockProvider = SystemTimetableClockProvider(),
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) : ViewModel(), ContainerHost<TimetableState, TimetableSideEffect> {
 
@@ -40,10 +41,24 @@ class TimetableViewModel(
                 holidayAndFridayOnly = query.holidayAndFridayOnly,
                 isLoading = true,
                 expandedTrainIds = emptySet(),
+                nowDate = clockProvider.nowDate(),
+                nowMinuteOfDay = clockProvider.nowMinuteOfDay(),
                 errorMessage = null,
             )
         }
         fetchTrains(query)
+    }
+
+    fun refreshLiveAlerts() = intent {
+        val currentDate = clockProvider.nowDate()
+        val currentMinute = clockProvider.nowMinuteOfDay()
+        if (state.nowDate == currentDate && state.nowMinuteOfDay == currentMinute) return@intent
+        reduce {
+            state.copy(
+                nowDate = currentDate,
+                nowMinuteOfDay = currentMinute,
+            )
+        }
     }
 
     fun retry() = intent {
@@ -52,6 +67,8 @@ class TimetableViewModel(
         reduce {
             state.copy(
                 isLoading = true,
+                nowDate = clockProvider.nowDate(),
+                nowMinuteOfDay = clockProvider.nowMinuteOfDay(),
                 errorMessage = null,
             )
         }
@@ -76,6 +93,8 @@ class TimetableViewModel(
                 trains = emptyList(),
                 expandedTrainIds = emptySet(),
                 swapCount = state.swapCount + 1,
+                nowDate = clockProvider.nowDate(),
+                nowMinuteOfDay = clockProvider.nowMinuteOfDay(),
                 errorMessage = null,
             )
         }

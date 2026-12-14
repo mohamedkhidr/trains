@@ -24,6 +24,7 @@ import com.enr.trains.navigation.AppRoute
 import com.enr.trains.platform.rememberLocationPermissionRequester
 import com.enr.trains.platform.rememberVoiceSearchLauncher
 import com.enr.trains.theme.NileRailTheme
+import kotlinx.coroutines.delay
 import org.koin.compose.viewmodel.koinViewModel
 import org.orbitmvi.orbit.compose.collectAsState
 import org.orbitmvi.orbit.compose.collectSideEffect
@@ -170,6 +171,13 @@ fun App() {
                             holidayAndFridayOnly = route.holidayAndFridayOnly,
                         ),
                     )
+                }
+
+                LaunchedEffect(Unit) {
+                    while (true) {
+                        delay(30_000L)
+                        viewModel.refreshLiveAlerts()
+                    }
                 }
 
                 viewModel.collectSideEffect { sideEffect ->

@@ -6,8 +6,10 @@ import com.enr.trains.data.timetable.TimetableRepository
 import com.enr.trains.data.timetable.TimetableTrainItem
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
+import kotlinx.datetime.LocalDate
 import org.orbitmvi.orbit.test.test
 import kotlin.test.Test
+import kotlin.test.assertEquals
 
 class TimetableViewModelTest {
 
@@ -62,14 +64,24 @@ class TimetableViewModelTest {
         }
     }
 
+    private class FakeClockProvider(
+        var currentDate: LocalDate = LocalDate(2026, 12, 14),
+        var currentMinute: Int = 510, // 08:30 (30 min before 09:00)
+    ) : TimetableClockProvider {
+        override fun nowDate(): LocalDate = currentDate
+        override fun nowMinuteOfDay(): Int = currentMinute
+    }
+
     @Test
     fun loadsTrainsExpandsCollapsesReversesRouteAndNavigatesToDetail() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
+        val clock = FakeClockProvider()
         val repo = FakeTimetableRepository { query ->
             if (query.departureStationId == 19100L) listOf(train905) else listOf(train906)
         }
         val viewModel = TimetableViewModel(
             timetableRepository = repo,
+            clockProvider = clock,
             ioDispatcher = dispatcher,
         )
 
@@ -83,13 +95,32 @@ class TimetableViewModelTest {
                     arrivalStationName = "الإسكندرية",
                     travelDateIso = "2026-12-14",
                     isLoading = true,
+                    nowDate = clock.currentDate,
+                    nowMinuteOfDay = clock.currentMinute,
                 )
             }
             expectState {
-                copy(
+                val next = copy(
                     isLoading = false,
                     trains = listOf(train905),
                 )
+                val alert = next.alertFor(train905)
+                assertEquals(TrainAlertKind.DEPARTING_SOON, alert.kind)
+                assertEquals("مغادرة قريباً (ينطلق بعد 30 دقيقة)", alert.compactBannerText)
+                next
+            }
+
+            // Refresh when clock unchanged is a no-op; advancing clock updates countdown
+            containerHost.refreshLiveAlerts()
+            clock.currentMinute = 525 // 15 min before 09:00
+            containerHost.refreshLiveAlerts()
+            expectState {
+                val next = copy(nowMinuteOfDay = 525)
+                assertEquals(
+                    "مغادرة قريباً (ينطلق بعد 15 دقيقة)",
+                    next.alertFor(train905).compactBannerText,
+                )
+                next
             }
 
             // Expand card on tap, then collapse on second tap
@@ -147,9 +178,11 @@ class TimetableViewModelTest {
     @Test
     fun loadErrorDisplaysArabicMessageAndRetryRecovers() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
+        val clock = FakeClockProvider()
         val repo = FakeTimetableRepository(shouldFail = true) { listOf(train905) }
         val viewModel = TimetableViewModel(
             timetableRepository = repo,
+            clockProvider = clock,
             ioDispatcher = dispatcher,
         )
 
@@ -163,6 +196,8 @@ class TimetableViewModelTest {
                     arrivalStationName = "الإسكندرية",
                     travelDateIso = "2026-12-14",
                     isLoading = true,
+                    nowDate = clock.currentDate,
+                    nowMinuteOfDay = clock.currentMinute,
                 )
             }
             expectState {

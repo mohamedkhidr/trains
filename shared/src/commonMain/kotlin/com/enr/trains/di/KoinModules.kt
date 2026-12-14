@@ -23,6 +23,8 @@ import com.enr.trains.feature.search.SystemSearchDateProvider
 import com.enr.trains.feature.splash.DefaultSplashDelayer
 import com.enr.trains.feature.splash.SplashDelayer
 import com.enr.trains.feature.splash.SplashViewModel
+import com.enr.trains.feature.timetable.SystemTimetableClockProvider
+import com.enr.trains.feature.timetable.TimetableClockProvider
 import com.enr.trains.feature.timetable.TimetableViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
@@ -57,6 +59,7 @@ val sharedModule: Module = module {
         RoomSearchPreferencesStore(preferenceDao = get<EnrUserDatabase>().preferenceDao())
     }
     single<SearchDateProvider> { SystemSearchDateProvider() }
+    single<TimetableClockProvider> { SystemTimetableClockProvider() }
     single<SplashDelayer> { DefaultSplashDelayer() }
     viewModel {
         SplashViewModel(
@@ -79,6 +82,7 @@ val sharedModule: Module = module {
     viewModel {
         TimetableViewModel(
             timetableRepository = get(),
+            clockProvider = get(),
             ioDispatcher = Dispatchers.IO,
         )
     }

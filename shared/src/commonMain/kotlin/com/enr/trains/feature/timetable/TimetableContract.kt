@@ -6,6 +6,7 @@ import com.enr.trains.feature.search.DEFAULT_CUSTOM_END_MINUTE
 import com.enr.trains.feature.search.DEFAULT_CUSTOM_START_MINUTE
 import com.enr.trains.feature.search.TimeOfDayFilter
 import com.enr.trains.feature.search.formatArabicMinute
+import kotlinx.datetime.LocalDate
 
 object TimetableCopy {
     const val ERROR_LOAD_TIMETABLE = "تعذر تحميل مواعيد القطارات من قاعدة البيانات المحلية."
@@ -28,8 +29,16 @@ data class TimetableState(
     val trains: List<TimetableTrainItem> = emptyList(),
     val expandedTrainIds: Set<Long> = emptySet(),
     val swapCount: Int = 0,
+    val nowDate: LocalDate? = null,
+    val nowMinuteOfDay: Int? = null,
     val errorMessage: String? = null,
 ) {
+    fun alertFor(train: TimetableTrainItem): TrainCardAlert = evaluateTrainAlert(
+        train = train,
+        travelDateIso = travelDateIso,
+        nowDate = nowDate,
+        nowMinuteOfDay = nowMinuteOfDay,
+    )
     val activeFilterSummary: String
         get() {
             val parts = mutableListOf<String>()

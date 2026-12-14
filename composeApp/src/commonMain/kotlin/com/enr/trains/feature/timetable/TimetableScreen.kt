@@ -2,7 +2,12 @@ package com.enr.trains.feature.timetable
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -43,7 +48,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -71,6 +79,17 @@ fun TimetableScreen(
         targetValue = state.swapCount * 180f,
         animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
         label = "timetableSwapRotation",
+    )
+
+    val livePulseTransition = rememberInfiniteTransition(label = "liveAlertPulse")
+    val pulseProgress by livePulseTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1200, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "pulseProgress",
     )
 
     Column(
@@ -371,6 +390,8 @@ fun TimetableScreen(
                     ) { train ->
                         CompactExpandableTrainCard(
                             train = train,
+                            alert = state.alertFor(train),
+                            pulseProgress = pulseProgress,
                             expanded = train.trainId in state.expandedTrainIds,
                             onToggleExpand = { onToggleCardExpanded(train.trainId) },
                             onOpenTrainDetail = { onOpenTrainDetail(train) },
@@ -385,6 +406,8 @@ fun TimetableScreen(
 @Composable
 private fun CompactExpandableTrainCard(
     train: TimetableTrainItem,
+    alert: TrainCardAlert,
+    pulseProgress: Float,
     expanded: Boolean,
     onToggleExpand: () -> Unit,
     onOpenTrainDetail: () -> Unit,
@@ -393,21 +416,109 @@ private fun CompactExpandableTrainCard(
     val (arrClock, arrMeridiem) = formatClockParts(train.arrivalMinute)
     val classStyle = resolveTrainClassStyle(train.classId, train.classArName)
 
-    Surface(
-        onClick = onToggleExpand,
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(NileRailTokens.CornerRadius),
-        color = NileRailTokens.SurfaceCard,
-        border = BorderStroke(
+    val cardBorder = when (alert.kind) {
+        TrainAlertKind.DEPARTING_SOON -> BorderStroke(2.dp, NileRailTokens.AccentEmerald)
+        TrainAlertKind.HOLIDAY_RESTRICTION -> BorderStroke(1.5.dp, NileRailTokens.ErrorCoral)
+        TrainAlertKind.NONE -> BorderStroke(
             width = 1.dp,
             color = if (expanded) {
                 NileRailTokens.WarningAmber.copy(alpha = 0.6f)
             } else {
                 NileRailTokens.SurfaceElevated
             },
-        ),
+        )
+    }
+
+    Surface(
+        onClick = onToggleExpand,
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(NileRailTokens.CornerRadius),
+        color = NileRailTokens.SurfaceCard,
+        border = cardBorder,
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
+            // Color-Coded Urgent Live Alert Strip (US-3.2: Green <1h pulsing OR Red Friday/Holiday)
+            val bannerText = alert.compactBannerText
+            if (bannerText != null) {
+                when (alert.kind) {
+                    TrainAlertKind.DEPARTING_SOON -> {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(NileRailTokens.AccentEmerald.copy(alpha = 0.12f))
+                                .padding(horizontal = 10.dp, vertical = 5.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            PulsingLiveDot(
+                                pulseProgress = pulseProgress,
+                                color = NileRailTokens.PrimaryGlow,
+                                modifier = Modifier.size(12.dp),
+                            )
+                            Text(
+                                text = bannerText,
+                                color = NileRailTokens.PrimaryGlow,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            val secondaryRestriction = alert.secondaryRestrictionText
+                            if (secondaryRestriction != null) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = NileRailTokens.ErrorCoral.copy(alpha = 0.16f),
+                                    border = BorderStroke(0.75.dp, NileRailTokens.ErrorCoral.copy(alpha = 0.5f)),
+                                ) {
+                                    Text(
+                                        text = secondaryRestriction,
+                                        color = NileRailTokens.ErrorCoral,
+                                        fontSize = 9.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+                                    )
+                                }
+                            }
+                        }
+                        HorizontalDivider(
+                            color = NileRailTokens.AccentEmerald.copy(alpha = 0.30f),
+                            thickness = 1.dp,
+                        )
+                    }
+
+                    TrainAlertKind.HOLIDAY_RESTRICTION -> {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(NileRailTokens.ErrorCoral.copy(alpha = 0.12f))
+                                .padding(horizontal = 10.dp, vertical = 5.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            AlertTriangleIcon(
+                                color = NileRailTokens.ErrorCoral,
+                                modifier = Modifier.size(13.dp),
+                            )
+                            Text(
+                                text = bannerText,
+                                color = NileRailTokens.ErrorCoral,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        HorizontalDivider(
+                            color = NileRailTokens.ErrorCoral.copy(alpha = 0.35f),
+                            thickness = 1.dp,
+                        )
+                    }
+
+                    TrainAlertKind.NONE -> Unit
+                }
+            }
+
             // Compact Default Row: Schedule Box + Train Identity/Fare Block (NO expand chevron, NO duplicate price)
             Row(
                 modifier = Modifier
@@ -437,7 +548,11 @@ private fun CompactExpandableTrainCard(
                         ) {
                             Text(
                                 text = depClock,
-                                color = if (expanded) NileRailTokens.WarningAmber else NileRailTokens.TextPrimary,
+                                color = if (alert.kind == TrainAlertKind.DEPARTING_SOON || expanded) {
+                                    NileRailTokens.WarningAmber
+                                } else {
+                                    NileRailTokens.TextPrimary
+                                },
                                 fontSize = 17.sp,
                                 fontWeight = FontWeight.Black,
                             )
@@ -637,6 +752,27 @@ private fun CompactExpandableTrainCard(
                             .padding(horizontal = 10.dp, vertical = 10.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
+                        val expandedTimeStatus = alert.expandedTimeStatusText
+                        if (expandedTimeStatus != null) {
+                            val statusColor = if (alert.isDeparted) {
+                                NileRailTokens.ErrorCoral
+                            } else {
+                                NileRailTokens.WarningAmber
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = expandedTimeStatus,
+                                    color = statusColor,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
+                        }
+
                         // Full Route Direction
                         Surface(
                             modifier = Modifier.fillMaxWidth(),
@@ -799,6 +935,63 @@ private fun resolveTrainClassStyle(
         background = NileRailTokens.SecondaryTeal.copy(alpha = 0.14f),
         border = NileRailTokens.SecondaryTeal.copy(alpha = 0.38f),
     )
+}
+
+@Composable
+private fun PulsingLiveDot(
+    pulseProgress: Float,
+    color: Color,
+    modifier: Modifier = Modifier,
+) {
+    Canvas(modifier = modifier) {
+        val center = Offset(size.width / 2f, size.height / 2f)
+        val baseRadius = size.minDimension * 0.28f
+        val haloRadius = baseRadius + (size.minDimension * 0.22f * pulseProgress)
+        val haloAlpha = (1f - pulseProgress) * 0.75f
+        drawCircle(
+            color = color.copy(alpha = haloAlpha),
+            radius = haloRadius,
+            center = center,
+        )
+        drawCircle(
+            color = color,
+            radius = baseRadius,
+            center = center,
+        )
+    }
+}
+
+@Composable
+private fun AlertTriangleIcon(
+    color: Color,
+    modifier: Modifier = Modifier,
+) {
+    Canvas(modifier = modifier) {
+        val sw = size.minDimension * 0.13f
+        val path = Path().apply {
+            moveTo(size.width * 0.5f, size.height * 0.12f)
+            lineTo(size.width * 0.9f, size.height * 0.86f)
+            lineTo(size.width * 0.1f, size.height * 0.86f)
+            close()
+        }
+        drawPath(
+            path = path,
+            color = color,
+            style = Stroke(width = sw, cap = StrokeCap.Round, join = StrokeJoin.Round),
+        )
+        drawLine(
+            color = color,
+            start = Offset(size.width * 0.5f, size.height * 0.4f),
+            end = Offset(size.width * 0.5f, size.height * 0.62f),
+            strokeWidth = sw,
+            cap = StrokeCap.Round,
+        )
+        drawCircle(
+            color = color,
+            radius = sw * 0.55f,
+            center = Offset(size.width * 0.5f, size.height * 0.74f),
+        )
+    }
 }
 
 @Composable
