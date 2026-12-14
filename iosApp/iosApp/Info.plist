@@ -22,6 +22,10 @@
 	<true/>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>يستخدم التطبيق موقعك لتحديد أقرب محطة قطار تلقائياً دون إنترنت.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>يستخدم التطبيق الميكروفون للبحث الصوتي عن رقم القطار أو محطات السفر.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>يستخدم التطبيق التعرف الصوتي لتحويل صوتك إلى رقم قطار أو أسماء المحطات.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

@@ -27,6 +27,9 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -37,7 +40,11 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -47,17 +54,22 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.enr.trains.data.station.Station
+import com.enr.trains.data.train.TrainSummary
 import com.enr.trains.theme.NileRailTokens
 import kotlinx.datetime.LocalDate
 
@@ -67,6 +79,12 @@ fun SearchScreen(
     onDepartureClick: () -> Unit,
     onArrivalClick: () -> Unit,
     onNearestStationClick: () -> Unit,
+    onVoiceSearchClick: () -> Unit,
+    onToggleSearchMode: () -> Unit,
+    onTrainNumberQueryChange: (String) -> Unit,
+    onClearTrainNumberQuery: () -> Unit,
+    onSelectTrain: (TrainSummary) -> Unit,
+    onSubmitTrainNumberSearch: () -> Unit,
     onSwapStations: () -> Unit,
     onClassSelectorClick: () -> Unit,
     onDateSelectorClick: () -> Unit,
@@ -119,6 +137,19 @@ fun SearchScreen(
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
+            // Top Action Bar (Stitch screen be5ff7a96c054b2dbfccba4f0ba9b20b): Voice Search + Train Number Toggle
+            SearchTopActionBar(
+                searchMode = state.searchMode,
+                isVoiceListening = state.isVoiceListening,
+                onVoiceSearchClick = onVoiceSearchClick,
+                onToggleSearchMode = onToggleSearchMode,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 440.dp),
+            )
+
+            Spacer(modifier = Modifier.height(10.dp))
+
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -148,15 +179,27 @@ fun SearchScreen(
                                     .background(NileRailTokens.PrimaryGlow.copy(alpha = dotAlpha)),
                             )
                             Text(
-                                text = "تحديد محطتي السفر",
+                                text = if (state.searchMode == SearchMode.TRAIN_NUMBER) {
+                                    "البحث برقم الرحلة / القطار"
+                                } else {
+                                    "تحديد محطتي السفر"
+                                },
                                 color = NileRailTokens.OnSurface,
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.Bold,
                             )
                         }
 
-                        val departureBadge = state.departureStation?.arName?.let { "محطة $it" }
-                        if (departureBadge != null) {
+                        val headerBadge = if (state.searchMode == SearchMode.TRAIN_NUMBER) {
+                            if (state.trainNumberQuery.isNotBlank()) {
+                                "${state.filteredTrains.size} نتائج"
+                            } else {
+                                "${state.trains.size} قطار"
+                            }
+                        } else {
+                            state.departureStation?.arName?.let { "محطة $it" }
+                        }
+                        if (headerBadge != null) {
                             Surface(
                                 shape = CircleShape,
                                 color = NileRailTokens.AccentEmeraldMuted.copy(alpha = 0.55f),
@@ -166,7 +209,7 @@ fun SearchScreen(
                                 ),
                             ) {
                                 Text(
-                                    text = departureBadge,
+                                    text = headerBadge,
                                     color = NileRailTokens.PrimaryGlow,
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Medium,
@@ -179,6 +222,16 @@ fun SearchScreen(
                     }
 
                     HorizontalDivider(color = NileRailTokens.SurfaceElevated, thickness = 1.dp)
+
+                    val voiceConfirmation = state.voiceConfirmationMessage
+                    if (voiceConfirmation != null) {
+                        VoiceConfirmationBanner(message = voiceConfirmation)
+                    }
+
+                    val voiceError = state.voiceErrorMessage
+                    if (voiceError != null) {
+                        ErrorBanner(message = voiceError)
+                    }
 
                     val loadError = state.loadErrorMessage
                     when {
@@ -227,6 +280,18 @@ fun SearchScreen(
                                     )
                                 }
                             }
+                        }
+
+                        state.searchMode == SearchMode.TRAIN_NUMBER -> {
+                            TrainNumberSearchSection(
+                                query = state.trainNumberQuery,
+                                filteredTrains = state.filteredTrains,
+                                errorMessage = state.trainNumberErrorMessage,
+                                onQueryChange = onTrainNumberQueryChange,
+                                onClearQuery = onClearTrainNumberQuery,
+                                onSelectTrain = onSelectTrain,
+                                onSubmit = onSubmitTrainNumberSearch,
+                            )
                         }
 
                         else -> {
@@ -596,6 +661,502 @@ fun SearchScreen(
                 onDismiss = onDismissDatePicker,
             )
         }
+    }
+}
+
+@Composable
+private fun SearchTopActionBar(
+    searchMode: SearchMode,
+    isVoiceListening: Boolean,
+    onVoiceSearchClick: () -> Unit,
+    onToggleSearchMode: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Surface(
+            onClick = { if (!isVoiceListening) onVoiceSearchClick() },
+            modifier = Modifier
+                .size(44.dp)
+                .semantics { contentDescription = "البحث الصوتي" },
+            shape = RoundedCornerShape(NileRailTokens.CornerRadius),
+            color = if (isVoiceListening) {
+                NileRailTokens.AccentEmeraldMuted.copy(alpha = 0.8f)
+            } else {
+                NileRailTokens.SurfaceCard
+            },
+            border = BorderStroke(
+                1.dp,
+                if (isVoiceListening) {
+                    NileRailTokens.PrimaryGlow
+                } else {
+                    NileRailTokens.AccentEmerald.copy(alpha = 0.45f)
+                },
+            ),
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                if (isVoiceListening) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(18.dp),
+                        color = NileRailTokens.PrimaryGlow,
+                        strokeWidth = 2.dp,
+                    )
+                } else {
+                    MicrophoneIcon(
+                        color = NileRailTokens.PrimaryGlow,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+        }
+
+        val isTrainMode = searchMode == SearchMode.TRAIN_NUMBER
+        Surface(
+            onClick = onToggleSearchMode,
+            modifier = Modifier
+                .weight(1f)
+                .height(44.dp),
+            shape = RoundedCornerShape(50),
+            color = if (isTrainMode) {
+                NileRailTokens.AccentEmeraldMuted.copy(alpha = 0.45f)
+            } else {
+                NileRailTokens.SurfaceCard
+            },
+            border = BorderStroke(
+                1.dp,
+                if (isTrainMode) {
+                    NileRailTokens.AccentEmerald.copy(alpha = 0.65f)
+                } else {
+                    NileRailTokens.SurfaceElevated
+                },
+            ),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 14.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    TrainBadgeIcon(
+                        color = NileRailTokens.PrimaryGlow,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Text(
+                        text = if (isTrainMode) {
+                            "العودة إلى البحث بالمحطات"
+                        } else {
+                            "ذهاب إلى البحث برقم الرحلة / القطار"
+                        },
+                        color = if (isTrainMode) NileRailTokens.PrimaryGlow else NileRailTokens.OnSurface,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+
+                Text(
+                    text = if (isTrainMode) "→" else "←",
+                    color = NileRailTokens.TextSecondary,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TrainNumberSearchSection(
+    query: String,
+    filteredTrains: List<TrainSummary>,
+    errorMessage: String?,
+    onQueryChange: (String) -> Unit,
+    onClearQuery: () -> Unit,
+    onSelectTrain: (TrainSummary) -> Unit,
+    onSubmit: () -> Unit,
+) {
+    var localQuery by remember { mutableStateOf(query) }
+    LaunchedEffect(query) {
+        if (localQuery != query) {
+            localQuery = query
+        }
+    }
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(NileRailTokens.CornerRadius),
+            color = NileRailTokens.SurfaceContainer,
+            border = BorderStroke(
+                1.dp,
+                if (localQuery.isNotBlank()) {
+                    NileRailTokens.AccentEmerald.copy(alpha = 0.6f)
+                } else {
+                    NileRailTokens.SurfaceElevated
+                },
+            ),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                TrainBadgeIcon(
+                    color = NileRailTokens.PrimaryGlow,
+                    modifier = Modifier.size(18.dp),
+                )
+
+                Box(modifier = Modifier.weight(1f)) {
+                    if (localQuery.isEmpty()) {
+                        Text(
+                            text = "أدخل رقم القطار (مثال: 989، 2007، 713)...",
+                            color = NileRailTokens.TextSecondary,
+                            fontSize = 13.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    BasicTextField(
+                        value = localQuery,
+                        onValueChange = { updated ->
+                            localQuery = updated
+                            onQueryChange(updated)
+                        },
+                        singleLine = true,
+                        textStyle = TextStyle(
+                            color = NileRailTokens.TextPrimary,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                        ),
+                        cursorBrush = SolidColor(NileRailTokens.AccentEmerald),
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Text,
+                            imeAction = ImeAction.Search,
+                        ),
+                        keyboardActions = KeyboardActions(
+                            onSearch = { onSubmit() },
+                        ),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+
+                if (localQuery.isNotEmpty()) {
+                    Surface(
+                        onClick = {
+                            localQuery = ""
+                            onClearQuery()
+                        },
+                        shape = CircleShape,
+                        color = NileRailTokens.SurfaceElevated,
+                        modifier = Modifier.size(24.dp),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                text = "×",
+                                color = NileRailTokens.TextSecondary,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        if (errorMessage != null) {
+            ErrorBanner(message = errorMessage)
+        }
+
+        Button(
+            onClick = onSubmit,
+            shape = RoundedCornerShape(NileRailTokens.CornerRadius),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = NileRailTokens.AccentEmerald,
+                contentColor = NileRailTokens.BackgroundPrimary,
+            ),
+            contentPadding = PaddingValues(vertical = 13.dp, horizontal = 16.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(50.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                SearchMagnifierIcon(
+                    color = NileRailTokens.BackgroundPrimary,
+                    modifier = Modifier.size(18.dp),
+                )
+                Text(
+                    text = "بحث برقم القطار",
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                )
+            }
+        }
+
+        if (localQuery.isNotBlank()) {
+            if (filteredTrains.isEmpty()) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(NileRailTokens.CornerRadius),
+                    color = NileRailTokens.SurfaceContainer,
+                    border = BorderStroke(1.dp, NileRailTokens.SurfaceElevated),
+                ) {
+                    Text(
+                        text = "لا يوجد قطار مطابق للرقم \"$localQuery\"",
+                        color = NileRailTokens.TextSecondary,
+                        fontSize = 12.sp,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 14.dp),
+                    )
+                }
+            } else {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    filteredTrains.take(8).forEach { train ->
+                        TrainLookupResultRow(
+                            train = train,
+                            onClick = { onSelectTrain(train) },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TrainLookupResultRow(
+    train: TrainSummary,
+    onClick: () -> Unit,
+) {
+    val hasHolidayRestriction = !train.runsOnFridays || !train.runsOnHolidays
+    Surface(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(NileRailTokens.CornerRadius),
+        color = NileRailTokens.SurfaceContainer,
+        border = BorderStroke(
+            1.dp,
+            if (hasHolidayRestriction) {
+                NileRailTokens.ErrorCoral.copy(alpha = 0.5f)
+            } else {
+                NileRailTokens.SurfaceElevated
+            },
+        ),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.weight(1f),
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(NileRailTokens.CornerRadius),
+                    color = NileRailTokens.AccentEmeraldMuted.copy(alpha = 0.7f),
+                    border = BorderStroke(1.dp, NileRailTokens.AccentEmerald.copy(alpha = 0.5f)),
+                ) {
+                    Text(
+                        text = "#${train.trainNumber}",
+                        color = NileRailTokens.PrimaryGlow,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                    )
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = "${train.originStationName} ← ${train.destinationStationName}",
+                        color = NileRailTokens.TextPrimary,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = "${train.classArName} • ${train.stopCount} محطة",
+                        color = NileRailTokens.TextSecondary,
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+
+            if (hasHolidayRestriction) {
+                Surface(
+                    shape = CircleShape,
+                    color = NileRailTokens.ErrorCoral.copy(alpha = 0.14f),
+                ) {
+                    Text(
+                        text = "عدا الجمع",
+                        color = NileRailTokens.ErrorCoral,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun VoiceConfirmationBanner(message: String) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(NileRailTokens.CornerRadius),
+        color = NileRailTokens.AccentEmeraldMuted.copy(alpha = 0.45f),
+        border = BorderStroke(1.dp, NileRailTokens.AccentEmerald.copy(alpha = 0.45f)),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            MicrophoneIcon(
+                color = NileRailTokens.PrimaryGlow,
+                modifier = Modifier.size(14.dp),
+            )
+            Text(
+                text = message,
+                color = NileRailTokens.PrimaryGlow,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun MicrophoneIcon(
+    color: Color,
+    modifier: Modifier = Modifier,
+) {
+    Canvas(modifier = modifier) {
+        val sw = size.minDimension * 0.12f
+        val cx = size.width / 2f
+        val capsuleWidth = size.width * 0.34f
+        val capsuleHeight = size.height * 0.46f
+        val capsuleLeft = cx - capsuleWidth / 2f
+        val capsuleTop = size.height * 0.1f
+
+        drawRoundRect(
+            color = color,
+            topLeft = Offset(capsuleLeft, capsuleTop),
+            size = Size(capsuleWidth, capsuleHeight),
+            cornerRadius = CornerRadius(capsuleWidth / 2f),
+        )
+
+        val arcRadius = size.width * 0.32f
+        val arcCenterY = size.height * 0.48f
+        drawArc(
+            color = color,
+            startAngle = 0f,
+            sweepAngle = 180f,
+            useCenter = false,
+            topLeft = Offset(cx - arcRadius, arcCenterY - arcRadius * 0.65f),
+            size = Size(arcRadius * 2f, arcRadius * 1.35f),
+            style = Stroke(width = sw, cap = StrokeCap.Round),
+        )
+
+        drawLine(
+            color = color,
+            start = Offset(cx, arcCenterY + arcRadius * 0.7f),
+            end = Offset(cx, size.height * 0.88f),
+            strokeWidth = sw,
+            cap = StrokeCap.Round,
+        )
+        drawLine(
+            color = color,
+            start = Offset(cx - size.width * 0.2f, size.height * 0.88f),
+            end = Offset(cx + size.width * 0.2f, size.height * 0.88f),
+            strokeWidth = sw,
+            cap = StrokeCap.Round,
+        )
+    }
+}
+
+@Composable
+private fun TrainBadgeIcon(
+    color: Color,
+    modifier: Modifier = Modifier,
+) {
+    Canvas(modifier = modifier) {
+        val sw = size.minDimension * 0.12f
+        val left = size.width * 0.18f
+        val top = size.height * 0.12f
+        val width = size.width * 0.64f
+        val height = size.height * 0.62f
+
+        drawRoundRect(
+            color = color,
+            topLeft = Offset(left, top),
+            size = Size(width, height),
+            cornerRadius = CornerRadius(size.minDimension * 0.18f),
+            style = Stroke(width = sw),
+        )
+        drawLine(
+            color = color,
+            start = Offset(left, top + height * 0.52f),
+            end = Offset(left + width, top + height * 0.52f),
+            strokeWidth = sw,
+        )
+        drawCircle(
+            color = color,
+            radius = size.minDimension * 0.06f,
+            center = Offset(left + width * 0.28f, top + height * 0.76f),
+        )
+        drawCircle(
+            color = color,
+            radius = size.minDimension * 0.06f,
+            center = Offset(left + width * 0.72f, top + height * 0.76f),
+        )
+        drawLine(
+            color = color,
+            start = Offset(left + width * 0.22f, top + height),
+            end = Offset(left + width * 0.06f, size.height * 0.9f),
+            strokeWidth = sw,
+            cap = StrokeCap.Round,
+        )
+        drawLine(
+            color = color,
+            start = Offset(left + width * 0.78f, top + height),
+            end = Offset(left + width * 0.94f, size.height * 0.9f),
+            strokeWidth = sw,
+            cap = StrokeCap.Round,
+        )
     }
 }
 

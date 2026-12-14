@@ -5,10 +5,14 @@ import com.enr.trains.data.station.SavedStationSelection
 import com.enr.trains.data.station.SearchPreferencesStore
 import com.enr.trains.data.station.Station
 import com.enr.trains.data.station.StationRepository
+import com.enr.trains.data.train.TrainLookupRepository
+import com.enr.trains.data.train.TrainSummary
 import com.enr.trains.data.trainclass.TrainClass
 import com.enr.trains.data.trainclass.TrainClassRepository
 import com.enr.trains.platform.location.LocationProvider
 import com.enr.trains.platform.location.LocationResult
+import com.enr.trains.platform.voice.VoiceSearchError
+import com.enr.trains.platform.voice.VoiceSearchResult
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.LocalDate
@@ -41,6 +45,59 @@ class SearchViewModelTest {
     private val vipClass = TrainClass(5L, "خدمه خاصه", "VIP")
     private val talgoClass = TrainClass(11L, "تالجو", "Talgo")
     private val classCatalog = listOf(acClass, vipClass, talgoClass)
+
+    private val train989 = TrainSummary(
+        id = 5L,
+        trainNumber = "989",
+        classId = 12L,
+        classArName = "اسباني مطور",
+        originStationName = "أسوان",
+        destinationStationName = "القاهرة",
+        departureMinute = 1380,
+        arrivalMinute = 695,
+        stopCount = 15,
+        info = "",
+        runsOnFridays = true,
+        runsOnHolidays = true,
+        onlyFridaysHolidays = false,
+    )
+    private val train2007 = TrainSummary(
+        id = 15L,
+        trainNumber = "2007",
+        classId = 5L,
+        classArName = "خدمه خاصه",
+        originStationName = "أسوان",
+        destinationStationName = "القاهرة",
+        departureMinute = 915,
+        arrivalMinute = 240,
+        stopCount = 14,
+        info = "",
+        runsOnFridays = true,
+        runsOnHolidays = true,
+        onlyFridaysHolidays = false,
+    )
+    private val train713 = TrainSummary(
+        id = 149L,
+        trainNumber = "713_701",
+        classId = 6L,
+        classArName = "محسن",
+        originStationName = "المنصورة",
+        destinationStationName = "طنطا",
+        departureMinute = 420,
+        arrivalMinute = 510,
+        stopCount = 9,
+        info = "لا يعمل الجمع",
+        runsOnFridays = false,
+        runsOnHolidays = false,
+        onlyFridaysHolidays = false,
+    )
+    private val trainCatalog = listOf(train989, train2007, train713)
+
+    private class FakeTrainLookupRepository(
+        var trains: List<TrainSummary>,
+    ) : TrainLookupRepository {
+        override suspend fun getAllTrains(): List<TrainSummary> = trains
+    }
 
     private class FakeStationRepository(
         var stations: List<Station>,
@@ -94,6 +151,7 @@ class SearchViewModelTest {
         val viewModel = SearchViewModel(
             stationRepository = FakeStationRepository(catalog),
             trainClassRepository = FakeTrainClassRepository(classCatalog),
+            trainLookupRepository = FakeTrainLookupRepository(trainCatalog),
             preferencesStore = InMemorySearchPreferencesStore(),
             locationProvider = FakeLocationProvider(),
             dateProvider = fixedDateProvider,
@@ -107,6 +165,7 @@ class SearchViewModelTest {
                     isLoadingStations = false,
                     stations = catalog,
                     trainClasses = classCatalog,
+                    trains = trainCatalog,
                     departureStation = cairo,
                     arrivalStation = alexandria,
                     loadErrorMessage = null,
@@ -114,6 +173,164 @@ class SearchViewModelTest {
                 assertEquals("اليوم • 14 ديسمبر", expected.formattedTravelDate)
                 expected
             }
+        }
+    }
+
+    @Test
+    fun trainNumberModeTogglesFiltersArabicDigitsAndNavigatesToTrainDetail() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val viewModel = SearchViewModel(
+            stationRepository = FakeStationRepository(catalog),
+            trainClassRepository = FakeTrainClassRepository(classCatalog),
+            trainLookupRepository = FakeTrainLookupRepository(trainCatalog),
+            preferencesStore = InMemorySearchPreferencesStore(),
+            locationProvider = FakeLocationProvider(),
+            dateProvider = fixedDateProvider,
+            ioDispatcher = dispatcher,
+        )
+
+        viewModel.test(this, initialState = baseInitialState()) {
+            runOnCreate()
+            expectState {
+                copy(
+                    isLoadingStations = false,
+                    stations = catalog,
+                    trainClasses = classCatalog,
+                    trains = trainCatalog,
+                    departureStation = cairo,
+                    arrivalStation = alexandria,
+                )
+            }
+
+            containerHost.toggleSearchMode()
+            expectState { copy(searchMode = SearchMode.TRAIN_NUMBER) }
+
+            // Empty submit rejects with Arabic error
+            containerHost.submitTrainNumberSearch()
+            expectState { copy(trainNumberErrorMessage = SearchCopy.ERROR_EMPTY_TRAIN_NUMBER) }
+
+            // Unknown number rejects with not-found error
+            containerHost.updateTrainNumberQuery("9999")
+            expectState { copy(trainNumberQuery = "9999", trainNumberErrorMessage = null) }
+            containerHost.submitTrainNumberSearch()
+            expectState { copy(trainNumberErrorMessage = SearchCopy.ERROR_TRAIN_NOT_FOUND) }
+
+            // Arabic-Indic digits match exact train and navigate
+            containerHost.updateTrainNumberQuery("٩٨٩")
+            expectState {
+                val next = copy(trainNumberQuery = "٩٨٩", trainNumberErrorMessage = null)
+                assertEquals(listOf(train989), next.filteredTrains)
+                next
+            }
+            containerHost.submitTrainNumberSearch()
+            expectSideEffect(
+                SearchSideEffect.NavigateToTrainDetail(
+                    trainId = train989.id,
+                    trainNumber = train989.trainNumber,
+                    classArName = train989.classArName,
+                    originStationName = train989.originStationName,
+                    destinationStationName = train989.destinationStationName,
+                    departureMinute = train989.departureMinute,
+                    arrivalMinute = train989.arrivalMinute,
+                    stopCount = train989.stopCount,
+                    info = train989.info,
+                    runsOnFridays = train989.runsOnFridays,
+                    runsOnHolidays = train989.runsOnHolidays,
+                    onlyFridaysHolidays = train989.onlyFridaysHolidays,
+                ),
+            )
+
+            // Compound train number match
+            containerHost.updateTrainNumberQuery("713")
+            expectState {
+                val next = copy(trainNumberQuery = "713")
+                assertEquals(listOf(train713), next.filteredTrains)
+                next
+            }
+
+            // Toggle back preserves selected stations
+            containerHost.toggleSearchMode()
+            expectState {
+                copy(
+                    searchMode = SearchMode.STATIONS,
+                    departureStation = cairo,
+                    arrivalStation = alexandria,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun voiceSearchHandlesTrainNumbersStationRoutesAndErrors() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val prefs = InMemorySearchPreferencesStore()
+        val viewModel = SearchViewModel(
+            stationRepository = FakeStationRepository(catalog),
+            trainClassRepository = FakeTrainClassRepository(classCatalog),
+            trainLookupRepository = FakeTrainLookupRepository(trainCatalog),
+            preferencesStore = prefs,
+            locationProvider = FakeLocationProvider(),
+            dateProvider = fixedDateProvider,
+            ioDispatcher = dispatcher,
+        )
+
+        viewModel.test(this, initialState = baseInitialState()) {
+            runOnCreate()
+            expectState {
+                copy(
+                    isLoadingStations = false,
+                    stations = catalog,
+                    trainClasses = classCatalog,
+                    trains = trainCatalog,
+                    departureStation = cairo,
+                    arrivalStation = alexandria,
+                )
+            }
+
+            // Spoken train number switches to TRAIN_NUMBER mode
+            containerHost.onVoiceListeningChanged(true)
+            expectState { copy(isVoiceListening = true) }
+
+            containerHost.onVoiceSearchResult(VoiceSearchResult.Success("قطار ٢٠٠٧"))
+            expectState {
+                val next = copy(
+                    isVoiceListening = false,
+                    searchMode = SearchMode.TRAIN_NUMBER,
+                    trainNumberQuery = "2007",
+                    voiceConfirmationMessage = "تم التعرف الصوتي: قطار رقم 2007",
+                )
+                assertEquals(listOf(train2007), next.filteredTrains)
+                next
+            }
+
+            // Spoken station route switches back to STATIONS and persists selection
+            containerHost.onVoiceSearchResult(VoiceSearchResult.Success("من أسوان إلى القاهرة"))
+            expectState {
+                copy(
+                    searchMode = SearchMode.STATIONS,
+                    departureStation = aswan,
+                    arrivalStation = cairo,
+                    voiceConfirmationMessage = "تم التعرف الصوتي: من أسوان إلى القاهرة",
+                )
+            }
+            assertEquals(SavedStationSelection(aswan.id, cairo.id), prefs.current)
+
+            // Unrecognized speech shows clear Arabic error without altering stations
+            containerHost.onVoiceSearchResult(VoiceSearchResult.Success("كلام عشوائي"))
+            expectState {
+                copy(
+                    voiceConfirmationMessage = null,
+                    voiceErrorMessage = SearchCopy.voiceUnrecognized("كلام عشوائي"),
+                )
+            }
+
+            // Unavailable recognizer error
+            containerHost.onVoiceSearchResult(VoiceSearchResult.Error(VoiceSearchError.UNAVAILABLE))
+            expectState { copy(voiceErrorMessage = SearchCopy.ERROR_VOICE_UNAVAILABLE) }
+
+            // Permission denied error
+            containerHost.onVoiceSearchResult(VoiceSearchResult.Error(VoiceSearchError.PERMISSION_DENIED))
+            expectState { copy(voiceErrorMessage = SearchCopy.ERROR_VOICE_PERMISSION) }
         }
     }
 
@@ -127,6 +344,7 @@ class SearchViewModelTest {
         val viewModel = SearchViewModel(
             stationRepository = FakeStationRepository(catalog),
             trainClassRepository = FakeTrainClassRepository(classCatalog),
+            trainLookupRepository = FakeTrainLookupRepository(trainCatalog),
             preferencesStore = prefs,
             locationProvider = locationProvider,
             dateProvider = fixedDateProvider,
@@ -140,6 +358,7 @@ class SearchViewModelTest {
                     isLoadingStations = false,
                     stations = catalog,
                     trainClasses = classCatalog,
+                    trains = trainCatalog,
                     departureStation = cairo,
                     arrivalStation = alexandria,
                 )
@@ -180,6 +399,7 @@ class SearchViewModelTest {
         val viewModel = SearchViewModel(
             stationRepository = FakeStationRepository(catalog),
             trainClassRepository = FakeTrainClassRepository(classCatalog),
+            trainLookupRepository = FakeTrainLookupRepository(trainCatalog),
             preferencesStore = InMemorySearchPreferencesStore(),
             locationProvider = locationProvider,
             dateProvider = fixedDateProvider,
@@ -193,6 +413,7 @@ class SearchViewModelTest {
                     isLoadingStations = false,
                     stations = catalog,
                     trainClasses = classCatalog,
+                    trains = trainCatalog,
                     departureStation = cairo,
                     arrivalStation = alexandria,
                 )
@@ -232,6 +453,7 @@ class SearchViewModelTest {
         val viewModel = SearchViewModel(
             stationRepository = FakeStationRepository(catalog),
             trainClassRepository = FakeTrainClassRepository(classCatalog),
+            trainLookupRepository = FakeTrainLookupRepository(trainCatalog),
             preferencesStore = prefs,
             locationProvider = FakeLocationProvider(),
             dateProvider = fixedDateProvider,
@@ -245,6 +467,7 @@ class SearchViewModelTest {
                     isLoadingStations = false,
                     stations = catalog,
                     trainClasses = classCatalog,
+                    trains = trainCatalog,
                     departureStation = tanta,
                     arrivalStation = aswan,
                     loadErrorMessage = null,
@@ -260,6 +483,7 @@ class SearchViewModelTest {
         val viewModel = SearchViewModel(
             stationRepository = repo,
             trainClassRepository = FakeTrainClassRepository(classCatalog),
+            trainLookupRepository = FakeTrainLookupRepository(trainCatalog),
             preferencesStore = InMemorySearchPreferencesStore(),
             locationProvider = FakeLocationProvider(),
             dateProvider = fixedDateProvider,
@@ -288,6 +512,7 @@ class SearchViewModelTest {
                     isLoadingStations = false,
                     stations = catalog,
                     trainClasses = classCatalog,
+                    trains = trainCatalog,
                     departureStation = cairo,
                     arrivalStation = alexandria,
                     loadErrorMessage = null,
@@ -302,6 +527,7 @@ class SearchViewModelTest {
         val viewModel = SearchViewModel(
             stationRepository = FakeStationRepository(catalog),
             trainClassRepository = FakeTrainClassRepository(classCatalog),
+            trainLookupRepository = FakeTrainLookupRepository(trainCatalog),
             preferencesStore = InMemorySearchPreferencesStore(),
             locationProvider = FakeLocationProvider(),
             dateProvider = fixedDateProvider,
@@ -315,6 +541,7 @@ class SearchViewModelTest {
                     isLoadingStations = false,
                     stations = catalog,
                     trainClasses = classCatalog,
+                    trains = trainCatalog,
                     departureStation = cairo,
                     arrivalStation = alexandria,
                 )
@@ -374,6 +601,7 @@ class SearchViewModelTest {
         val viewModel = SearchViewModel(
             stationRepository = FakeStationRepository(catalog),
             trainClassRepository = FakeTrainClassRepository(classCatalog),
+            trainLookupRepository = FakeTrainLookupRepository(trainCatalog),
             preferencesStore = InMemorySearchPreferencesStore(),
             locationProvider = FakeLocationProvider(),
             dateProvider = fixedDateProvider,
@@ -390,6 +618,7 @@ class SearchViewModelTest {
                     isLoadingStations = false,
                     stations = catalog,
                     trainClasses = classCatalog,
+                    trains = trainCatalog,
                     departureStation = cairo,
                     arrivalStation = alexandria,
                 )
@@ -454,6 +683,7 @@ class SearchViewModelTest {
         val viewModel = SearchViewModel(
             stationRepository = FakeStationRepository(catalog),
             trainClassRepository = FakeTrainClassRepository(classCatalog),
+            trainLookupRepository = FakeTrainLookupRepository(trainCatalog),
             preferencesStore = InMemorySearchPreferencesStore(),
             locationProvider = FakeLocationProvider(),
             dateProvider = fixedDateProvider,
@@ -467,6 +697,7 @@ class SearchViewModelTest {
                     isLoadingStations = false,
                     stations = catalog,
                     trainClasses = classCatalog,
+                    trains = trainCatalog,
                     departureStation = cairo,
                     arrivalStation = alexandria,
                 )
@@ -537,6 +768,7 @@ class SearchViewModelTest {
         val viewModel = SearchViewModel(
             stationRepository = FakeStationRepository(catalog),
             trainClassRepository = FakeTrainClassRepository(classCatalog),
+            trainLookupRepository = FakeTrainLookupRepository(trainCatalog),
             preferencesStore = prefs,
             locationProvider = FakeLocationProvider(),
             dateProvider = fixedDateProvider,
@@ -550,6 +782,7 @@ class SearchViewModelTest {
                     isLoadingStations = false,
                     stations = catalog,
                     trainClasses = classCatalog,
+                    trains = trainCatalog,
                     departureStation = cairo,
                     arrivalStation = alexandria,
                 )
@@ -604,6 +837,7 @@ class SearchViewModelTest {
         val viewModel = SearchViewModel(
             stationRepository = FakeStationRepository(catalog),
             trainClassRepository = FakeTrainClassRepository(classCatalog),
+            trainLookupRepository = FakeTrainLookupRepository(trainCatalog),
             preferencesStore = prefs,
             locationProvider = FakeLocationProvider(),
             dateProvider = fixedDateProvider,
@@ -617,6 +851,7 @@ class SearchViewModelTest {
                     isLoadingStations = false,
                     stations = catalog,
                     trainClasses = classCatalog,
+                    trains = trainCatalog,
                     departureStation = cairo,
                     arrivalStation = null,
                 )
@@ -643,6 +878,7 @@ class SearchViewModelTest {
         val viewModel = SearchViewModel(
             stationRepository = FakeStationRepository(catalog),
             trainClassRepository = FakeTrainClassRepository(classCatalog),
+            trainLookupRepository = FakeTrainLookupRepository(trainCatalog),
             preferencesStore = prefs,
             locationProvider = FakeLocationProvider(),
             dateProvider = fixedDateProvider,
@@ -656,6 +892,7 @@ class SearchViewModelTest {
                     isLoadingStations = false,
                     stations = catalog,
                     trainClasses = classCatalog,
+                    trains = trainCatalog,
                     departureStation = cairo,
                     arrivalStation = null,
                 )

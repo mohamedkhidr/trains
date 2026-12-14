@@ -15,8 +15,10 @@ import com.enr.trains.feature.splash.SplashScreen
 import com.enr.trains.feature.splash.SplashSideEffect
 import com.enr.trains.feature.splash.SplashViewModel
 import com.enr.trains.feature.timetable.TimetablePlaceholderScreen
+import com.enr.trains.feature.traindetail.TrainDetailPlaceholderScreen
 import com.enr.trains.navigation.AppRoute
 import com.enr.trains.platform.rememberLocationPermissionRequester
+import com.enr.trains.platform.rememberVoiceSearchLauncher
 import com.enr.trains.theme.NileRailTheme
 import org.koin.compose.viewmodel.koinViewModel
 import org.orbitmvi.orbit.compose.collectAsState
@@ -58,6 +60,10 @@ fun App() {
                     onGranted = viewModel::requestNearestStation,
                     onDenied = viewModel::onLocationPermissionDenied,
                 )
+                val launchVoiceSearch = rememberVoiceSearchLauncher(
+                    onListeningChange = viewModel::onVoiceListeningChanged,
+                    onResult = viewModel::onVoiceSearchResult,
+                )
 
                 viewModel.collectSideEffect { sideEffect ->
                     when (sideEffect) {
@@ -77,6 +83,25 @@ fun App() {
                                 ),
                             )
                         }
+
+                        is SearchSideEffect.NavigateToTrainDetail -> {
+                            navController.navigate(
+                                AppRoute.TrainDetail(
+                                    trainId = sideEffect.trainId,
+                                    trainNumber = sideEffect.trainNumber,
+                                    classArName = sideEffect.classArName,
+                                    originStationName = sideEffect.originStationName,
+                                    destinationStationName = sideEffect.destinationStationName,
+                                    departureMinute = sideEffect.departureMinute,
+                                    arrivalMinute = sideEffect.arrivalMinute,
+                                    stopCount = sideEffect.stopCount,
+                                    info = sideEffect.info,
+                                    runsOnFridays = sideEffect.runsOnFridays,
+                                    runsOnHolidays = sideEffect.runsOnHolidays,
+                                    onlyFridaysHolidays = sideEffect.onlyFridaysHolidays,
+                                ),
+                            )
+                        }
                     }
                 }
 
@@ -85,6 +110,12 @@ fun App() {
                     onDepartureClick = { viewModel.openStationPicker(StationSlot.DEPARTURE) },
                     onArrivalClick = { viewModel.openStationPicker(StationSlot.ARRIVAL) },
                     onNearestStationClick = requestNearestStation,
+                    onVoiceSearchClick = launchVoiceSearch,
+                    onToggleSearchMode = viewModel::toggleSearchMode,
+                    onTrainNumberQueryChange = viewModel::updateTrainNumberQuery,
+                    onClearTrainNumberQuery = viewModel::clearTrainNumberQuery,
+                    onSelectTrain = viewModel::selectTrain,
+                    onSubmitTrainNumberSearch = viewModel::submitTrainNumberSearch,
                     onSwapStations = viewModel::swapStations,
                     onClassSelectorClick = viewModel::openClassModal,
                     onDateSelectorClick = viewModel::openDatePicker,
@@ -125,6 +156,24 @@ fun App() {
                     customStartMinute = route.customStartMinute,
                     customEndMinute = route.customEndMinute,
                     holidayAndFridayOnly = route.holidayAndFridayOnly,
+                    onBack = { navController.popBackStack() },
+                )
+            }
+
+            composable<AppRoute.TrainDetail> { backStackEntry ->
+                val route = backStackEntry.toRoute<AppRoute.TrainDetail>()
+                TrainDetailPlaceholderScreen(
+                    trainNumber = route.trainNumber,
+                    classArName = route.classArName,
+                    originStationName = route.originStationName,
+                    destinationStationName = route.destinationStationName,
+                    departureMinute = route.departureMinute,
+                    arrivalMinute = route.arrivalMinute,
+                    stopCount = route.stopCount,
+                    info = route.info,
+                    runsOnFridays = route.runsOnFridays,
+                    runsOnHolidays = route.runsOnHolidays,
+                    onlyFridaysHolidays = route.onlyFridaysHolidays,
                     onBack = { navController.popBackStack() },
                 )
             }

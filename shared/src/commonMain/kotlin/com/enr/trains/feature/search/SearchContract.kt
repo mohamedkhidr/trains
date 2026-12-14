@@ -3,8 +3,15 @@ package com.enr.trains.feature.search
 import com.enr.trains.data.station.Station
 import com.enr.trains.data.station.formatDistanceKm
 import com.enr.trains.data.station.normalizeArabic
+import com.enr.trains.data.train.TrainSummary
+import com.enr.trains.data.train.filterTrainsByNumber
 import com.enr.trains.data.trainclass.TrainClass
 import kotlinx.datetime.LocalDate
+
+enum class SearchMode {
+    STATIONS,
+    TRAIN_NUMBER,
+}
 
 enum class StationSlot {
     DEPARTURE,
@@ -25,12 +32,22 @@ object SearchCopy {
     const val ERROR_LOCATION_PERMISSION = "يرجى السماح بصلاحية الموقع لتحديد أقرب محطة لموقعك."
     const val ERROR_LOCATION_DISABLED = "يرجى تفعيل خدمة الموقع (GPS) على الجهاز ثم المحاولة مرة أخرى."
     const val ERROR_LOCATION_UNAVAILABLE = "تعذر تحديد موقعك الحالي. تأكد من الإشارة وحاول مرة أخرى."
+    const val ERROR_EMPTY_TRAIN_NUMBER = "يرجى إدخال رقم القطار أولاً."
+    const val ERROR_TRAIN_NOT_FOUND = "لم يتم العثور على قطار بهذا الرقم في جدول القطارات."
+    const val ERROR_VOICE_PERMISSION = "يرجى السماح بصلاحية الميكروفون والتعرف الصوتي لاستخدام البحث الصوتي."
+    const val ERROR_VOICE_UNAVAILABLE = "خدمة التعرف الصوتي غير متاحة على هذا الجهاز حالياً."
+    const val ERROR_VOICE_NO_SPEECH = "لم يتم سماع صوت واضح. يرجى المحاولة مرة أخرى."
+    const val ERROR_VOICE_FAILED = "تعذر إتمام البحث الصوتي. يرجى المحاولة مرة أخرى."
     const val ALL_CLASSES_LABEL = "جميع الدرجات"
     const val SELECT_AT_LEAST_ONE_CLASS = "يرجى اختيار درجة واحدة على الأقل للمتابعة"
+
+    fun voiceUnrecognized(transcript: String): String =
+        "لم نتمكن من مطابقة \"$transcript\". اذكر رقم القطار أو محطتي القيام والوصول."
 }
 
 data class SearchState(
     val isLoadingStations: Boolean = true,
+    val searchMode: SearchMode = SearchMode.STATIONS,
     val stations: List<Station> = emptyList(),
     val stationSearchQuery: String = "",
     val departureStation: Station? = null,
@@ -50,10 +67,19 @@ data class SearchState(
     val isLocatingNearestStation: Boolean = false,
     val nearestStationDistanceKm: Double? = null,
     val locationErrorMessage: String? = null,
+    val trains: List<TrainSummary> = emptyList(),
+    val trainNumberQuery: String = "",
+    val trainNumberErrorMessage: String? = null,
+    val isVoiceListening: Boolean = false,
+    val voiceConfirmationMessage: String? = null,
+    val voiceErrorMessage: String? = null,
     val swapCount: Int = 0,
     val validationError: SearchValidationError? = null,
     val loadErrorMessage: String? = null,
 ) {
+    val filteredTrains: List<TrainSummary>
+        get() = filterTrainsByNumber(trains, trainNumberQuery)
+
     val filteredStations: List<Station>
         get() {
             val normalizedQuery = normalizeArabic(stationSearchQuery)
@@ -104,5 +130,20 @@ sealed interface SearchSideEffect {
         val customStartMinute: Int = DEFAULT_CUSTOM_START_MINUTE,
         val customEndMinute: Int = DEFAULT_CUSTOM_END_MINUTE,
         val holidayAndFridayOnly: Boolean = false,
+    ) : SearchSideEffect
+
+    data class NavigateToTrainDetail(
+        val trainId: Long,
+        val trainNumber: String,
+        val classArName: String,
+        val originStationName: String,
+        val destinationStationName: String,
+        val departureMinute: Int,
+        val arrivalMinute: Int,
+        val stopCount: Int,
+        val info: String,
+        val runsOnFridays: Boolean,
+        val runsOnHolidays: Boolean,
+        val onlyFridaysHolidays: Boolean,
     ) : SearchSideEffect
 }

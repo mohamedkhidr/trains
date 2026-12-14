@@ -11,6 +11,8 @@ import com.enr.trains.data.station.BundledSqliteStationRepository
 import com.enr.trains.data.station.RoomSearchPreferencesStore
 import com.enr.trains.data.station.SearchPreferencesStore
 import com.enr.trains.data.station.StationRepository
+import com.enr.trains.data.train.BundledSqliteTrainLookupRepository
+import com.enr.trains.data.train.TrainLookupRepository
 import com.enr.trains.data.trainclass.BundledSqliteTrainClassRepository
 import com.enr.trains.data.trainclass.TrainClassRepository
 import com.enr.trains.feature.search.SearchDateProvider
@@ -46,6 +48,7 @@ val sharedModule: Module = module {
     }
     single<StationRepository> { BundledSqliteStationRepository(catalogFileProvider = get()) }
     single<TrainClassRepository> { BundledSqliteTrainClassRepository(catalogFileProvider = get()) }
+    single<TrainLookupRepository> { BundledSqliteTrainLookupRepository(catalogFileProvider = get()) }
     single<SearchPreferencesStore> {
         RoomSearchPreferencesStore(preferenceDao = get<EnrUserDatabase>().preferenceDao())
     }
@@ -62,6 +65,7 @@ val sharedModule: Module = module {
         SearchViewModel(
             stationRepository = get(),
             trainClassRepository = get(),
+            trainLookupRepository = get(),
             preferencesStore = get(),
             locationProvider = get(),
             dateProvider = get(),

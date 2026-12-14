@@ -5,9 +5,14 @@ import com.enr.trains.data.station.SearchPreferencesStore
 import com.enr.trains.data.station.Station
 import com.enr.trains.data.station.StationRepository
 import com.enr.trains.data.station.findNearestStation
+import com.enr.trains.data.train.TrainLookupRepository
+import com.enr.trains.data.train.TrainSummary
+import com.enr.trains.data.train.normalizeTrainNumberQuery
 import com.enr.trains.data.trainclass.TrainClassRepository
 import com.enr.trains.platform.location.LocationProvider
 import com.enr.trains.platform.location.LocationResult
+import com.enr.trains.platform.voice.VoiceSearchError
+import com.enr.trains.platform.voice.VoiceSearchResult
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -19,6 +24,7 @@ import org.orbitmvi.orbit.viewmodel.container
 class SearchViewModel(
     private val stationRepository: StationRepository,
     private val trainClassRepository: TrainClassRepository,
+    private val trainLookupRepository: TrainLookupRepository,
     private val preferencesStore: SearchPreferencesStore,
     private val locationProvider: LocationProvider,
     private val dateProvider: SearchDateProvider = SystemSearchDateProvider(),
@@ -57,6 +63,10 @@ class SearchViewModel(
                 trainClassRepository.getAllClasses()
             }
 
+            val trains = withContext(ioDispatcher) {
+                trainLookupRepository.getAllTrains()
+            }
+
             val savedSelection = withContext(ioDispatcher) {
                 preferencesStore.loadSelection()
             }
@@ -83,6 +93,7 @@ class SearchViewModel(
                     isLoadingStations = false,
                     stations = stations,
                     trainClasses = trainClasses,
+                    trains = trains,
                     departureStation = departure,
                     arrivalStation = arrival,
                     loadErrorMessage = null,
@@ -179,6 +190,212 @@ class SearchViewModel(
             )
         }
     }
+
+    fun toggleSearchMode() = intent {
+        val nextMode = when (state.searchMode) {
+            SearchMode.STATIONS -> SearchMode.TRAIN_NUMBER
+            SearchMode.TRAIN_NUMBER -> SearchMode.STATIONS
+        }
+        reduce {
+            state.copy(
+                searchMode = nextMode,
+                validationError = null,
+                trainNumberErrorMessage = null,
+                voiceErrorMessage = null,
+                voiceConfirmationMessage = null,
+            )
+        }
+    }
+
+    fun selectSearchMode(mode: SearchMode) = intent {
+        if (state.searchMode == mode) return@intent
+        reduce {
+            state.copy(
+                searchMode = mode,
+                validationError = null,
+                trainNumberErrorMessage = null,
+                voiceErrorMessage = null,
+                voiceConfirmationMessage = null,
+            )
+        }
+    }
+
+    fun updateTrainNumberQuery(query: String) = intent {
+        if (state.trainNumberQuery == query && state.trainNumberErrorMessage == null) return@intent
+        reduce {
+            state.copy(
+                trainNumberQuery = query,
+                trainNumberErrorMessage = null,
+                voiceErrorMessage = null,
+            )
+        }
+    }
+
+    fun clearTrainNumberQuery() = intent {
+        if (state.trainNumberQuery.isEmpty() && state.trainNumberErrorMessage == null) return@intent
+        reduce {
+            state.copy(
+                trainNumberQuery = "",
+                trainNumberErrorMessage = null,
+                voiceConfirmationMessage = null,
+            )
+        }
+    }
+
+    fun selectTrain(train: TrainSummary) = intent {
+        if (state.trainNumberErrorMessage != null || state.voiceErrorMessage != null) {
+            reduce {
+                state.copy(
+                    trainNumberErrorMessage = null,
+                    voiceErrorMessage = null,
+                )
+            }
+        }
+        postSideEffect(train.toNavigateSideEffect())
+    }
+
+    fun submitTrainNumberSearch() = intent {
+        val normalized = normalizeTrainNumberQuery(state.trainNumberQuery)
+        if (normalized.isEmpty()) {
+            reduce {
+                state.copy(trainNumberErrorMessage = SearchCopy.ERROR_EMPTY_TRAIN_NUMBER)
+            }
+            return@intent
+        }
+
+        val matches = state.filteredTrains
+        if (matches.isEmpty()) {
+            reduce {
+                state.copy(trainNumberErrorMessage = SearchCopy.ERROR_TRAIN_NOT_FOUND)
+            }
+            return@intent
+        }
+
+        val exactOrSingle = matches.firstOrNull {
+            normalizeTrainNumberQuery(it.trainNumber) == normalized
+        } ?: matches.singleOrNull()
+
+        if (exactOrSingle != null) {
+            if (state.trainNumberErrorMessage != null) {
+                reduce { state.copy(trainNumberErrorMessage = null) }
+            }
+            postSideEffect(exactOrSingle.toNavigateSideEffect())
+        } else {
+            // Multiple partial matches already shown in the list; open top ranked match cleanly
+            postSideEffect(matches.first().toNavigateSideEffect())
+        }
+    }
+
+    fun onVoiceListeningChanged(listening: Boolean) = intent {
+        if (state.isVoiceListening == listening) return@intent
+        reduce {
+            state.copy(
+                isVoiceListening = listening,
+                voiceErrorMessage = if (listening) null else state.voiceErrorMessage,
+            )
+        }
+    }
+
+    fun onVoiceSearchResult(result: VoiceSearchResult) = intent {
+        when (result) {
+            VoiceSearchResult.Cancelled -> {
+                reduce {
+                    state.copy(isVoiceListening = false)
+                }
+            }
+
+            is VoiceSearchResult.Error -> {
+                val message = when (result.reason) {
+                    VoiceSearchError.PERMISSION_DENIED -> SearchCopy.ERROR_VOICE_PERMISSION
+                    VoiceSearchError.UNAVAILABLE -> SearchCopy.ERROR_VOICE_UNAVAILABLE
+                    VoiceSearchError.NO_SPEECH -> SearchCopy.ERROR_VOICE_NO_SPEECH
+                    VoiceSearchError.FAILED -> SearchCopy.ERROR_VOICE_FAILED
+                }
+                reduce {
+                    state.copy(
+                        isVoiceListening = false,
+                        voiceConfirmationMessage = null,
+                        voiceErrorMessage = message,
+                    )
+                }
+            }
+
+            is VoiceSearchResult.Success -> {
+                when (val parsed = parseVoiceQuery(result.transcript, state.stations)) {
+                    is ParsedVoiceQuery.TrainNumber -> {
+                        reduce {
+                            state.copy(
+                                isVoiceListening = false,
+                                searchMode = SearchMode.TRAIN_NUMBER,
+                                trainNumberQuery = parsed.normalizedNumber,
+                                trainNumberErrorMessage = null,
+                                voiceErrorMessage = null,
+                                voiceConfirmationMessage = "تم التعرف الصوتي: قطار رقم ${parsed.normalizedNumber}",
+                            )
+                        }
+                    }
+
+                    is ParsedVoiceQuery.StationRoute -> {
+                        reduce {
+                            state.copy(
+                                isVoiceListening = false,
+                                searchMode = SearchMode.STATIONS,
+                                departureStation = parsed.departure,
+                                arrivalStation = parsed.arrival,
+                                nearestStationDistanceKm = null,
+                                locationErrorMessage = null,
+                                validationError = null,
+                                voiceErrorMessage = null,
+                                voiceConfirmationMessage = "تم التعرف الصوتي: من ${parsed.departure.arName} إلى ${parsed.arrival.arName}",
+                            )
+                        }
+                        persistSelection(parsed.departure.id, parsed.arrival.id)
+                    }
+
+                    is ParsedVoiceQuery.SingleStation -> {
+                        val currentDeparture = state.departureStation
+                        val updatedArrival = parsed.station
+                        reduce {
+                            state.copy(
+                                isVoiceListening = false,
+                                searchMode = SearchMode.STATIONS,
+                                arrivalStation = updatedArrival,
+                                validationError = null,
+                                voiceErrorMessage = null,
+                                voiceConfirmationMessage = "تم التعرف الصوتي: محطة الوصول ${updatedArrival.arName}",
+                            )
+                        }
+                        persistSelection(currentDeparture?.id, updatedArrival.id)
+                    }
+
+                    is ParsedVoiceQuery.Unrecognized -> {
+                        reduce {
+                            state.copy(
+                                isVoiceListening = false,
+                                voiceConfirmationMessage = null,
+                                voiceErrorMessage = SearchCopy.voiceUnrecognized(parsed.rawTranscript),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun TrainSummary.toNavigateSideEffect() = SearchSideEffect.NavigateToTrainDetail(
+        trainId = id,
+        trainNumber = trainNumber,
+        classArName = classArName,
+        originStationName = originStationName,
+        destinationStationName = destinationStationName,
+        departureMinute = departureMinute,
+        arrivalMinute = arrivalMinute,
+        stopCount = stopCount,
+        info = info,
+        runsOnFridays = runsOnFridays,
+        runsOnHolidays = runsOnHolidays,
+        onlyFridaysHolidays = onlyFridaysHolidays,
+    )
 
     fun openStationPicker(slot: StationSlot) = intent {
         reduce {

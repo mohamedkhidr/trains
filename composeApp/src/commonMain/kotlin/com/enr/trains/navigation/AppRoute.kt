@@ -25,4 +25,20 @@ sealed interface AppRoute {
         val customEndMinute: Int = DEFAULT_CUSTOM_END_MINUTE,
         val holidayAndFridayOnly: Boolean = false,
     ) : AppRoute
+
+    @Serializable
+    data class TrainDetail(
+        val trainId: Long,
+        val trainNumber: String,
+        val classArName: String,
+        val originStationName: String,
+        val destinationStationName: String,
+        val departureMinute: Int,
+        val arrivalMinute: Int,
+        val stopCount: Int,
+        val info: String = "",
+        val runsOnFridays: Boolean = true,
+        val runsOnHolidays: Boolean = true,
+        val onlyFridaysHolidays: Boolean = false,
+    ) : AppRoute
 }

@@ -6,6 +6,8 @@ import com.enr.trains.data.station.SavedStationSelection
 import com.enr.trains.data.station.SearchPreferencesStore
 import com.enr.trains.data.station.Station
 import com.enr.trains.data.station.StationRepository
+import com.enr.trains.data.train.TrainLookupRepository
+import com.enr.trains.data.train.TrainSummary
 import com.enr.trains.data.trainclass.TrainClass
 import com.enr.trains.data.trainclass.TrainClassRepository
 import com.enr.trains.feature.search.SearchViewModel
@@ -48,6 +50,11 @@ class KoinModulesTest {
             single<TrainClassRepository> {
                 object : TrainClassRepository {
                     override suspend fun getAllClasses(): List<TrainClass> = emptyList()
+                }
+            }
+            single<TrainLookupRepository> {
+                object : TrainLookupRepository {
+                    override suspend fun getAllTrains(): List<TrainSummary> = emptyList()
                 }
             }
             single<SearchPreferencesStore> {
