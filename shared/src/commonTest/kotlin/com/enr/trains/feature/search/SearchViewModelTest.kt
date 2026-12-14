@@ -8,11 +8,22 @@ import com.enr.trains.data.trainclass.TrainClass
 import com.enr.trains.data.trainclass.TrainClassRepository
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
+import kotlinx.datetime.LocalDate
 import org.orbitmvi.orbit.test.test
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
 class SearchViewModelTest {
+
+    private val fixedToday = LocalDate(2026, 12, 14) // Monday
+    private val fixedDateProvider = object : SearchDateProvider {
+        override fun today(): LocalDate = fixedToday
+    }
+
+    private fun baseInitialState() = SearchState(
+        todayDate = fixedToday,
+        travelDate = fixedToday,
+    )
 
     private val aswan = Station(500L, "أسوان", "اسوان", "Aswan", 24.099, 32.902)
     private val alexandria = Station(21100L, "الإسكندرية", "الاسكندريه", "Alexandria", 31.193, 29.906)
@@ -67,19 +78,20 @@ class SearchViewModelTest {
     }
 
     @Test
-    fun firstLaunchDefaultsToCairoAndAlexandriaAndLoadsTrainClasses() = runTest {
+    fun firstLaunchDefaultsToTodayCairoAlexandriaAndLoadsTrainClasses() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val viewModel = SearchViewModel(
             stationRepository = FakeStationRepository(catalog),
             trainClassRepository = FakeTrainClassRepository(classCatalog),
             preferencesStore = InMemorySearchPreferencesStore(),
+            dateProvider = fixedDateProvider,
             ioDispatcher = dispatcher,
         )
 
-        viewModel.test(this, initialState = SearchState()) {
+        viewModel.test(this, initialState = baseInitialState()) {
             runOnCreate()
             expectState {
-                copy(
+                val expected = copy(
                     isLoadingStations = false,
                     stations = catalog,
                     trainClasses = classCatalog,
@@ -87,6 +99,8 @@ class SearchViewModelTest {
                     arrivalStation = alexandria,
                     loadErrorMessage = null,
                 )
+                assertEquals("اليوم • 14 ديسمبر", expected.formattedTravelDate)
+                expected
             }
         }
     }
@@ -101,10 +115,11 @@ class SearchViewModelTest {
             stationRepository = FakeStationRepository(catalog),
             trainClassRepository = FakeTrainClassRepository(classCatalog),
             preferencesStore = prefs,
+            dateProvider = fixedDateProvider,
             ioDispatcher = dispatcher,
         )
 
-        viewModel.test(this, initialState = SearchState()) {
+        viewModel.test(this, initialState = baseInitialState()) {
             runOnCreate()
             expectState {
                 copy(
@@ -127,10 +142,11 @@ class SearchViewModelTest {
             stationRepository = repo,
             trainClassRepository = FakeTrainClassRepository(classCatalog),
             preferencesStore = InMemorySearchPreferencesStore(),
+            dateProvider = fixedDateProvider,
             ioDispatcher = dispatcher,
         )
 
-        viewModel.test(this, initialState = SearchState()) {
+        viewModel.test(this, initialState = baseInitialState()) {
             runOnCreate()
             expectState {
                 copy(
@@ -167,10 +183,11 @@ class SearchViewModelTest {
             stationRepository = FakeStationRepository(catalog),
             trainClassRepository = FakeTrainClassRepository(classCatalog),
             preferencesStore = InMemorySearchPreferencesStore(),
+            dateProvider = fixedDateProvider,
             ioDispatcher = dispatcher,
         )
 
-        viewModel.test(this, initialState = SearchState()) {
+        viewModel.test(this, initialState = baseInitialState()) {
             runOnCreate()
             expectState {
                 copy(
@@ -231,16 +248,20 @@ class SearchViewModelTest {
     }
 
     @Test
-    fun classModalDraftCommitDismissAndZeroSelectionGuardWorkCorrectly() = runTest {
+    fun dateTimeOfDayAndHolidayFiltersValidateAndForwardToTimetable() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val viewModel = SearchViewModel(
             stationRepository = FakeStationRepository(catalog),
             trainClassRepository = FakeTrainClassRepository(classCatalog),
             preferencesStore = InMemorySearchPreferencesStore(),
+            dateProvider = fixedDateProvider,
             ioDispatcher = dispatcher,
         )
 
-        viewModel.test(this, initialState = SearchState()) {
+        val pastDate = LocalDate(2026, 12, 13)
+        val fridayDate = LocalDate(2026, 12, 18)
+
+        viewModel.test(this, initialState = baseInitialState()) {
             runOnCreate()
             expectState {
                 copy(
@@ -252,7 +273,85 @@ class SearchViewModelTest {
                 )
             }
 
-            // Opens with all classes checked by default
+            // Open date picker, past date ignored, future date accepted
+            containerHost.openDatePicker()
+            expectState { copy(isDatePickerOpen = true) }
+
+            containerHost.selectTravelDate(pastDate) // ignored
+            containerHost.selectTravelDate(fridayDate)
+            expectState {
+                val next = copy(travelDate = fridayDate, isDatePickerOpen = false)
+                assertEquals("الجمعة • 18 ديسمبر", next.formattedTravelDate)
+                next
+            }
+
+            // Switch time-of-day pills & test invalid custom window rejection
+            containerHost.selectTimeOfDay(TimeOfDayFilter.MORNING)
+            expectState { copy(timeOfDayFilter = TimeOfDayFilter.MORNING) }
+
+            containerHost.selectTimeOfDay(TimeOfDayFilter.CUSTOM)
+            expectState { copy(timeOfDayFilter = TimeOfDayFilter.CUSTOM) }
+
+            containerHost.updateCustomTimeRange(startMinute = 18 * 60, endMinute = 8 * 60)
+            expectState { copy(customStartMinute = 18 * 60, customEndMinute = 8 * 60) }
+
+            containerHost.submitSearch()
+            expectState { copy(validationError = SearchValidationError.INVALID_CUSTOM_TIME_RANGE) }
+
+            // Fix custom range & toggle holiday checkbox -> submits cleanly
+            containerHost.updateCustomTimeRange(startMinute = 7 * 60, endMinute = 15 * 60)
+            expectState {
+                copy(
+                    customStartMinute = 7 * 60,
+                    customEndMinute = 15 * 60,
+                    validationError = null,
+                )
+            }
+
+            containerHost.toggleHolidayAndFridayOnly()
+            expectState { copy(holidayAndFridayOnly = true) }
+
+            containerHost.submitSearch()
+            expectSideEffect(
+                SearchSideEffect.NavigateToTimetable(
+                    departureStationId = cairo.id,
+                    departureStationName = cairo.arName,
+                    arrivalStationId = alexandria.id,
+                    arrivalStationName = alexandria.arName,
+                    selectedClassIds = emptyList(),
+                    travelDateIso = "2026-12-18",
+                    timeOfDayFilter = TimeOfDayFilter.CUSTOM,
+                    customStartMinute = 7 * 60,
+                    customEndMinute = 15 * 60,
+                    holidayAndFridayOnly = true,
+                ),
+            )
+        }
+    }
+
+    @Test
+    fun classModalDraftCommitDismissAndZeroSelectionGuardWorkCorrectly() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val viewModel = SearchViewModel(
+            stationRepository = FakeStationRepository(catalog),
+            trainClassRepository = FakeTrainClassRepository(classCatalog),
+            preferencesStore = InMemorySearchPreferencesStore(),
+            dateProvider = fixedDateProvider,
+            ioDispatcher = dispatcher,
+        )
+
+        viewModel.test(this, initialState = baseInitialState()) {
+            runOnCreate()
+            expectState {
+                copy(
+                    isLoadingStations = false,
+                    stations = catalog,
+                    trainClasses = classCatalog,
+                    departureStation = cairo,
+                    arrivalStation = alexandria,
+                )
+            }
+
             containerHost.openClassModal()
             expectState {
                 copy(
@@ -261,12 +360,10 @@ class SearchViewModelTest {
                 )
             }
 
-            // Toggle all clears draft; apply with 0 selected is a no-op
             containerHost.toggleAllClasses()
             expectState { copy(draftSelectedClassIds = emptySet()) }
             containerHost.applyClassSelection()
 
-            // Pick 2 classes and apply
             containerHost.toggleClassSelection(talgoClass.id)
             expectState { copy(draftSelectedClassIds = setOf(talgoClass.id)) }
 
@@ -283,7 +380,6 @@ class SearchViewModelTest {
                 next
             }
 
-            // Reopen, mutate draft, then dismiss -> committed selection stays intact
             containerHost.openClassModal()
             expectState {
                 copy(
@@ -296,7 +392,6 @@ class SearchViewModelTest {
             containerHost.dismissClassModal()
             expectState { copy(isClassModalOpen = false) }
 
-            // Submit forwards sorted selected class IDs
             containerHost.submitSearch()
             expectSideEffect(
                 SearchSideEffect.NavigateToTimetable(
@@ -305,6 +400,11 @@ class SearchViewModelTest {
                     arrivalStationId = alexandria.id,
                     arrivalStationName = alexandria.arName,
                     selectedClassIds = listOf(vipClass.id, talgoClass.id),
+                    travelDateIso = "2026-12-14",
+                    timeOfDayFilter = TimeOfDayFilter.ALL,
+                    customStartMinute = DEFAULT_CUSTOM_START_MINUTE,
+                    customEndMinute = DEFAULT_CUSTOM_END_MINUTE,
+                    holidayAndFridayOnly = false,
                 ),
             )
         }
@@ -318,10 +418,11 @@ class SearchViewModelTest {
             stationRepository = FakeStationRepository(catalog),
             trainClassRepository = FakeTrainClassRepository(classCatalog),
             preferencesStore = prefs,
+            dateProvider = fixedDateProvider,
             ioDispatcher = dispatcher,
         )
 
-        viewModel.test(this, initialState = SearchState()) {
+        viewModel.test(this, initialState = baseInitialState()) {
             runOnCreate()
             expectState {
                 copy(
@@ -363,6 +464,11 @@ class SearchViewModelTest {
                     arrivalStationId = tanta.id,
                     arrivalStationName = tanta.arName,
                     selectedClassIds = emptyList(),
+                    travelDateIso = "2026-12-14",
+                    timeOfDayFilter = TimeOfDayFilter.ALL,
+                    customStartMinute = DEFAULT_CUSTOM_START_MINUTE,
+                    customEndMinute = DEFAULT_CUSTOM_END_MINUTE,
+                    holidayAndFridayOnly = false,
                 ),
             )
         }
@@ -378,10 +484,11 @@ class SearchViewModelTest {
             stationRepository = FakeStationRepository(catalog),
             trainClassRepository = FakeTrainClassRepository(classCatalog),
             preferencesStore = prefs,
+            dateProvider = fixedDateProvider,
             ioDispatcher = dispatcher,
         )
 
-        viewModel.test(this, initialState = SearchState()) {
+        viewModel.test(this, initialState = baseInitialState()) {
             runOnCreate()
             expectState {
                 copy(
@@ -415,10 +522,11 @@ class SearchViewModelTest {
             stationRepository = FakeStationRepository(catalog),
             trainClassRepository = FakeTrainClassRepository(classCatalog),
             preferencesStore = prefs,
+            dateProvider = fixedDateProvider,
             ioDispatcher = dispatcher,
         )
 
-        viewModel.test(this, initialState = SearchState()) {
+        viewModel.test(this, initialState = baseInitialState()) {
             runOnCreate()
             expectState {
                 copy(

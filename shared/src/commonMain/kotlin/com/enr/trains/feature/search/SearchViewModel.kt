@@ -8,6 +8,7 @@ import com.enr.trains.data.trainclass.TrainClassRepository
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.datetime.LocalDate
 import org.orbitmvi.orbit.Container
 import org.orbitmvi.orbit.ContainerHost
 import org.orbitmvi.orbit.viewmodel.container
@@ -16,12 +17,18 @@ class SearchViewModel(
     private val stationRepository: StationRepository,
     private val trainClassRepository: TrainClassRepository,
     private val preferencesStore: SearchPreferencesStore,
+    private val dateProvider: SearchDateProvider = SystemSearchDateProvider(),
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) : ViewModel(), ContainerHost<SearchState, SearchSideEffect> {
 
+    private val initialToday: LocalDate = dateProvider.today()
+
     override val container: Container<SearchState, SearchSideEffect> =
         container(
-            initialState = SearchState(),
+            initialState = SearchState(
+                todayDate = initialToday,
+                travelDate = initialToday,
+            ),
             onCreate = { loadStations() },
         )
 
@@ -201,6 +208,84 @@ class SearchViewModel(
         }
     }
 
+    fun openDatePicker() = intent {
+        reduce {
+            state.copy(
+                isDatePickerOpen = true,
+                validationError = null,
+            )
+        }
+    }
+
+    fun dismissDatePicker() = intent {
+        if (!state.isDatePickerOpen) return@intent
+        reduce {
+            state.copy(isDatePickerOpen = false)
+        }
+    }
+
+    fun selectTravelDate(date: LocalDate) = intent {
+        val minDate = state.todayDate ?: initialToday
+        if (date < minDate) return@intent
+        reduce {
+            state.copy(
+                travelDate = date,
+                isDatePickerOpen = false,
+                validationError = null,
+            )
+        }
+    }
+
+    fun selectTimeOfDay(filter: TimeOfDayFilter) = intent {
+        if (state.timeOfDayFilter == filter && state.validationError == null) return@intent
+        reduce {
+            state.copy(
+                timeOfDayFilter = filter,
+                validationError = null,
+            )
+        }
+    }
+
+    fun updateCustomTimeRange(startMinute: Int, endMinute: Int) = intent {
+        val clampedStart = startMinute.coerceIn(0, MAX_MINUTE_OF_DAY)
+        val clampedEnd = endMinute.coerceIn(0, MAX_MINUTE_OF_DAY)
+        reduce {
+            state.copy(
+                customStartMinute = clampedStart,
+                customEndMinute = clampedEnd,
+                validationError = null,
+            )
+        }
+    }
+
+    fun adjustCustomStartHour(deltaHours: Int) = intent {
+        val updated = (state.customStartMinute + deltaHours * 60).coerceIn(0, 23 * 60)
+        if (updated == state.customStartMinute) return@intent
+        reduce {
+            state.copy(
+                customStartMinute = updated,
+                validationError = null,
+            )
+        }
+    }
+
+    fun adjustCustomEndHour(deltaHours: Int) = intent {
+        val updated = (state.customEndMinute + deltaHours * 60).coerceIn(0, MAX_MINUTE_OF_DAY)
+        if (updated == state.customEndMinute) return@intent
+        reduce {
+            state.copy(
+                customEndMinute = updated,
+                validationError = null,
+            )
+        }
+    }
+
+    fun toggleHolidayAndFridayOnly() = intent {
+        reduce {
+            state.copy(holidayAndFridayOnly = !state.holidayAndFridayOnly)
+        }
+    }
+
     fun swapStations() = intent {
         val newDeparture = state.arrivalStation
         val newArrival = state.departureStation
@@ -232,10 +317,17 @@ class SearchViewModel(
                     state.copy(validationError = SearchValidationError.SAME_STATION)
                 }
             }
+            state.timeOfDayFilter == TimeOfDayFilter.CUSTOM &&
+                state.customEndMinute < state.customStartMinute -> {
+                reduce {
+                    state.copy(validationError = SearchValidationError.INVALID_CUSTOM_TIME_RANGE)
+                }
+            }
             else -> {
                 if (state.validationError != null) {
                     reduce { state.copy(validationError = null) }
                 }
+                val resolvedDate = state.travelDate ?: state.todayDate ?: initialToday
                 postSideEffect(
                     SearchSideEffect.NavigateToTimetable(
                         departureStationId = departure.id,
@@ -243,6 +335,11 @@ class SearchViewModel(
                         arrivalStationId = arrival.id,
                         arrivalStationName = arrival.arName,
                         selectedClassIds = state.selectedClassIds.sorted(),
+                        travelDateIso = resolvedDate.toString(),
+                        timeOfDayFilter = state.timeOfDayFilter,
+                        customStartMinute = state.customStartMinute,
+                        customEndMinute = state.customEndMinute,
+                        holidayAndFridayOnly = state.holidayAndFridayOnly,
                     ),
                 )
             }

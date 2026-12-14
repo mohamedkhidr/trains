@@ -10,6 +10,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,6 +30,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Surface
@@ -39,7 +42,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -54,6 +59,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.enr.trains.data.station.Station
 import com.enr.trains.theme.NileRailTokens
+import kotlinx.datetime.LocalDate
 
 @Composable
 fun SearchScreen(
@@ -62,6 +68,13 @@ fun SearchScreen(
     onArrivalClick: () -> Unit,
     onSwapStations: () -> Unit,
     onClassSelectorClick: () -> Unit,
+    onDateSelectorClick: () -> Unit,
+    onSelectTravelDate: (LocalDate) -> Unit,
+    onDismissDatePicker: () -> Unit,
+    onTimeOfDaySelect: (TimeOfDayFilter) -> Unit,
+    onAdjustCustomStartHour: (Int) -> Unit,
+    onAdjustCustomEndHour: (Int) -> Unit,
+    onToggleHolidayAndFridayOnly: () -> Unit,
     onSearchClick: () -> Unit,
     onRetryLoad: () -> Unit,
     onStationQueryChange: (String) -> Unit,
@@ -115,7 +128,7 @@ fun SearchScreen(
             ) {
                 Column(
                     modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     // Header / Context Bar matching Stitch screen be5ff7a96c054b2dbfccba4f0ba9b20b
                     Row(
@@ -270,7 +283,7 @@ fun SearchScreen(
                                 }
                             }
 
-                            // Train Class Selector Trigger Row (الدرجة / Class)
+                            // Train Class Selector Row (الدرجة / Class)
                             Surface(
                                 onClick = onClassSelectorClick,
                                 modifier = Modifier.fillMaxWidth(),
@@ -323,9 +336,171 @@ fun SearchScreen(
                                 }
                             }
 
+                            // Travel Date Selector Row (تاريخ الرحلة)
+                            Surface(
+                                onClick = onDateSelectorClick,
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(NileRailTokens.CornerRadius),
+                                color = NileRailTokens.SurfaceContainer,
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (state.travelDate != null && state.travelDate != state.todayDate) {
+                                        NileRailTokens.AccentEmerald.copy(alpha = 0.55f)
+                                    } else {
+                                        NileRailTokens.SurfaceElevated
+                                    },
+                                ),
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = "تاريخ الرحلة",
+                                        color = NileRailTokens.OnSurface,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        Text(
+                                            text = state.formattedTravelDate,
+                                            color = if (state.travelDate != null && state.travelDate != state.todayDate) {
+                                                NileRailTokens.PrimaryGlow
+                                            } else {
+                                                NileRailTokens.TextSecondary
+                                            },
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        CalendarIcon(
+                                            color = NileRailTokens.PrimaryGlow,
+                                            modifier = Modifier.size(15.dp),
+                                        )
+                                    }
+                                }
+                            }
+
+                            // 4-Column Time-of-Day Radio Pills (الكل / صباحاً / مساءً / محدد)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                TimeOfDayFilter.entries.forEach { option ->
+                                    TimeOfDayRadioPill(
+                                        label = option.arLabel,
+                                        selected = state.timeOfDayFilter == option,
+                                        onClick = { onTimeOfDaySelect(option) },
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+                            }
+
+                            // Inline Custom Time-Range Steppers when محدد is selected
+                            if (state.timeOfDayFilter == TimeOfDayFilter.CUSTOM) {
+                                Surface(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(NileRailTokens.CornerRadius),
+                                    color = NileRailTokens.SurfaceContainer,
+                                    border = BorderStroke(
+                                        1.dp,
+                                        NileRailTokens.AccentEmerald.copy(alpha = 0.4f),
+                                    ),
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 10.dp, vertical = 10.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        CustomHourStepper(
+                                            label = "من",
+                                            formattedTime = formatArabicMinute(state.customStartMinute),
+                                            onDecrement = { onAdjustCustomStartHour(-1) },
+                                            onIncrement = { onAdjustCustomStartHour(1) },
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        CustomHourStepper(
+                                            label = "إلى",
+                                            formattedTime = formatArabicMinute(state.customEndMinute),
+                                            onDecrement = { onAdjustCustomEndHour(-1) },
+                                            onIncrement = { onAdjustCustomEndHour(1) },
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                    }
+                                }
+                            }
+
+                            // Friday & Holiday Trains Checkbox Pill (قطارات الجمع والإجازات)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.Start,
+                            ) {
+                                Surface(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(NileRailTokens.CornerRadius))
+                                        .clickable { onToggleHolidayAndFridayOnly() },
+                                    shape = RoundedCornerShape(NileRailTokens.CornerRadius),
+                                    color = if (state.holidayAndFridayOnly) {
+                                        NileRailTokens.AccentEmeraldMuted.copy(alpha = 0.5f)
+                                    } else {
+                                        NileRailTokens.SurfaceContainer
+                                    },
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (state.holidayAndFridayOnly) {
+                                            NileRailTokens.AccentEmerald.copy(alpha = 0.65f)
+                                        } else {
+                                            NileRailTokens.SurfaceElevated
+                                        },
+                                    ),
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        Checkbox(
+                                            checked = state.holidayAndFridayOnly,
+                                            onCheckedChange = { onToggleHolidayAndFridayOnly() },
+                                            modifier = Modifier.size(20.dp),
+                                            colors = CheckboxDefaults.colors(
+                                                checkedColor = NileRailTokens.AccentEmerald,
+                                                uncheckedColor = NileRailTokens.TextSecondary,
+                                                checkmarkColor = NileRailTokens.BackgroundPrimary,
+                                            ),
+                                        )
+                                        CalendarIcon(
+                                            color = NileRailTokens.PrimaryGlow,
+                                            modifier = Modifier.size(14.dp),
+                                        )
+                                        Text(
+                                            text = "قطارات الجمع والإجازات",
+                                            color = if (state.holidayAndFridayOnly) {
+                                                NileRailTokens.PrimaryGlow
+                                            } else {
+                                                NileRailTokens.OnSurface
+                                            },
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                        )
+                                    }
+                                }
+                            }
+
                             val validationMessage = when (state.validationError) {
                                 SearchValidationError.MISSING_STATIONS -> SearchCopy.ERROR_MISSING_STATIONS
                                 SearchValidationError.SAME_STATION -> SearchCopy.ERROR_SAME_STATION
+                                SearchValidationError.INVALID_CUSTOM_TIME_RANGE -> SearchCopy.ERROR_INVALID_TIME_RANGE
                                 null -> null
                             }
                             if (validationMessage != null) {
@@ -364,6 +539,7 @@ fun SearchScreen(
                 }
             }
         }
+
         val activeSlot = state.activePickerSlot
         if (activeSlot != null) {
             val selectedId = when (activeSlot) {
@@ -391,6 +567,152 @@ fun SearchScreen(
                 onApply = onApplyClasses,
                 onDismiss = onDismissClassModal,
             )
+        }
+
+        val today = state.todayDate
+        val selectedDate = state.travelDate ?: today
+        if (state.isDatePickerOpen && today != null && selectedDate != null) {
+            TravelDatePickerModal(
+                today = today,
+                selectedDate = selectedDate,
+                onSelectDate = onSelectTravelDate,
+                onDismiss = onDismissDatePicker,
+            )
+        }
+    }
+}
+
+@Composable
+private fun TimeOfDayRadioPill(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        onClick = onClick,
+        modifier = modifier.height(38.dp),
+        shape = RoundedCornerShape(NileRailTokens.CornerRadius),
+        color = if (selected) {
+            NileRailTokens.AccentEmeraldMuted.copy(alpha = 0.6f)
+        } else {
+            NileRailTokens.SurfaceContainer
+        },
+        border = BorderStroke(
+            1.dp,
+            if (selected) NileRailTokens.AccentEmerald else NileRailTokens.SurfaceElevated,
+        ),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(12.dp)
+                    .clip(CircleShape)
+                    .background(
+                        if (selected) NileRailTokens.AccentEmerald else Color.Transparent,
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Surface(
+                    modifier = Modifier.size(12.dp),
+                    shape = CircleShape,
+                    color = Color.Transparent,
+                    border = BorderStroke(
+                        1.5.dp,
+                        if (selected) NileRailTokens.PrimaryGlow else NileRailTokens.TextSecondary,
+                    ),
+                ) {
+                    if (selected) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Box(
+                                modifier = Modifier
+                                    .size(5.dp)
+                                    .clip(CircleShape)
+                                    .background(NileRailTokens.BackgroundPrimary),
+                            )
+                        }
+                    }
+                }
+            }
+
+            Text(
+                text = label,
+                color = if (selected) NileRailTokens.PrimaryGlow else NileRailTokens.OnSurface,
+                fontSize = 11.sp,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun CustomHourStepper(
+    label: String,
+    formattedTime: String,
+    onDecrement: () -> Unit,
+    onIncrement: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text(
+            text = label,
+            color = NileRailTokens.TextSecondary,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Medium,
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Surface(
+                onClick = onDecrement,
+                shape = RoundedCornerShape(NileRailTokens.CornerRadius),
+                color = NileRailTokens.SurfaceElevated,
+                modifier = Modifier.size(30.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Text(
+                        text = "-",
+                        color = NileRailTokens.PrimaryGlow,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            }
+
+            Text(
+                text = formattedTime,
+                color = NileRailTokens.TextPrimary,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+            )
+
+            Surface(
+                onClick = onIncrement,
+                shape = RoundedCornerShape(NileRailTokens.CornerRadius),
+                color = NileRailTokens.SurfaceElevated,
+                modifier = Modifier.size(30.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Text(
+                        text = "+",
+                        color = NileRailTokens.PrimaryGlow,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            }
         }
     }
 }
@@ -503,6 +825,44 @@ private fun ErrorBanner(message: String) {
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp, vertical = 10.dp),
+        )
+    }
+}
+
+@Composable
+private fun CalendarIcon(
+    color: Color,
+    modifier: Modifier = Modifier,
+) {
+    Canvas(modifier = modifier) {
+        val sw = size.minDimension * 0.12f
+        val top = size.height * 0.22f
+        drawRoundRect(
+            color = color,
+            topLeft = Offset(size.width * 0.1f, top),
+            size = Size(size.width * 0.8f, size.height * 0.7f),
+            cornerRadius = CornerRadius(size.minDimension * 0.14f),
+            style = Stroke(width = sw),
+        )
+        drawLine(
+            color = color,
+            start = Offset(size.width * 0.1f, size.height * 0.44f),
+            end = Offset(size.width * 0.9f, size.height * 0.44f),
+            strokeWidth = sw,
+        )
+        drawLine(
+            color = color,
+            start = Offset(size.width * 0.32f, size.height * 0.1f),
+            end = Offset(size.width * 0.32f, size.height * 0.3f),
+            strokeWidth = sw,
+            cap = StrokeCap.Round,
+        )
+        drawLine(
+            color = color,
+            start = Offset(size.width * 0.68f, size.height * 0.1f),
+            end = Offset(size.width * 0.68f, size.height * 0.3f),
+            strokeWidth = sw,
+            cap = StrokeCap.Round,
         )
     }
 }

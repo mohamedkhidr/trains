@@ -10,6 +10,7 @@ import com.enr.trains.feature.search.SearchScreen
 import com.enr.trains.feature.search.SearchSideEffect
 import com.enr.trains.feature.search.SearchViewModel
 import com.enr.trains.feature.search.StationSlot
+import com.enr.trains.feature.search.TimeOfDayFilter
 import com.enr.trains.feature.splash.SplashScreen
 import com.enr.trains.feature.splash.SplashSideEffect
 import com.enr.trains.feature.splash.SplashViewModel
@@ -63,6 +64,11 @@ fun App() {
                                     arrivalStationId = sideEffect.arrivalStationId,
                                     arrivalStationName = sideEffect.arrivalStationName,
                                     selectedClassIdsCsv = sideEffect.selectedClassIds.joinToString(","),
+                                    travelDateIso = sideEffect.travelDateIso,
+                                    timeOfDayFilterName = sideEffect.timeOfDayFilter.name,
+                                    customStartMinute = sideEffect.customStartMinute,
+                                    customEndMinute = sideEffect.customEndMinute,
+                                    holidayAndFridayOnly = sideEffect.holidayAndFridayOnly,
                                 ),
                             )
                         }
@@ -75,6 +81,13 @@ fun App() {
                     onArrivalClick = { viewModel.openStationPicker(StationSlot.ARRIVAL) },
                     onSwapStations = viewModel::swapStations,
                     onClassSelectorClick = viewModel::openClassModal,
+                    onDateSelectorClick = viewModel::openDatePicker,
+                    onSelectTravelDate = viewModel::selectTravelDate,
+                    onDismissDatePicker = viewModel::dismissDatePicker,
+                    onTimeOfDaySelect = viewModel::selectTimeOfDay,
+                    onAdjustCustomStartHour = viewModel::adjustCustomStartHour,
+                    onAdjustCustomEndHour = viewModel::adjustCustomEndHour,
+                    onToggleHolidayAndFridayOnly = viewModel::toggleHolidayAndFridayOnly,
                     onSearchClick = viewModel::submitSearch,
                     onRetryLoad = viewModel::loadStations,
                     onStationQueryChange = viewModel::updateStationQuery,
@@ -93,10 +106,19 @@ fun App() {
                 val selectedClassCount = route.selectedClassIdsCsv
                     .split(",")
                     .count { it.isNotBlank() }
+                val timeOfDayFilter = TimeOfDayFilter.entries
+                    .firstOrNull { it.name == route.timeOfDayFilterName }
+                    ?: TimeOfDayFilter.ALL
+
                 TimetablePlaceholderScreen(
                     departureStationName = route.departureStationName,
                     arrivalStationName = route.arrivalStationName,
                     selectedClassCount = selectedClassCount,
+                    travelDateIso = route.travelDateIso,
+                    timeOfDayFilter = timeOfDayFilter,
+                    customStartMinute = route.customStartMinute,
+                    customEndMinute = route.customEndMinute,
+                    holidayAndFridayOnly = route.holidayAndFridayOnly,
                     onBack = { navController.popBackStack() },
                 )
             }

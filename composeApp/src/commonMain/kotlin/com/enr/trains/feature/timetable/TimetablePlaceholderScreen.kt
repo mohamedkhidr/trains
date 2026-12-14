@@ -24,10 +24,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.enr.trains.feature.search.TimeOfDayFilter
+import com.enr.trains.feature.search.formatArabicMinute
 import com.enr.trains.theme.NileRailTokens
 
 /**
- * Minimal Timetable destination placeholder unlocked after US-2.1 / US-2.5 Search navigation.
+ * Minimal Timetable destination placeholder unlocked after US-2.1 / US-2.4 / US-2.5 Search navigation.
  * Replaced by full train timetable cards and filters in US-3.1..US-3.4.
  */
 @Composable
@@ -35,6 +37,11 @@ fun TimetablePlaceholderScreen(
     departureStationName: String,
     arrivalStationName: String,
     selectedClassCount: Int,
+    travelDateIso: String,
+    timeOfDayFilter: TimeOfDayFilter,
+    customStartMinute: Int,
+    customEndMinute: Int,
+    holidayAndFridayOnly: Boolean,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -42,6 +49,12 @@ fun TimetablePlaceholderScreen(
         selectedClassCount <= 0 -> "الدرجة: جميع الدرجات"
         selectedClassCount == 1 -> "الدرجة: درجة واحدة محددة"
         else -> "الدرجة: $selectedClassCount درجات محددة"
+    }
+
+    val timeSummary = when (timeOfDayFilter) {
+        TimeOfDayFilter.CUSTOM ->
+            "الفترة: ${formatArabicMinute(customStartMinute)} – ${formatArabicMinute(customEndMinute)}"
+        else -> "الفترة: ${timeOfDayFilter.arLabel}"
     }
 
     Box(
@@ -124,12 +137,30 @@ fun TimetablePlaceholderScreen(
                     }
                 }
 
-                Text(
-                    text = classFilterSummary,
-                    color = NileRailTokens.PrimaryGlow,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (travelDateIso.isNotBlank()) {
+                        Text(
+                            text = "التاريخ: $travelDateIso",
+                            color = NileRailTokens.OnSurface,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                        )
+                    }
+                    Text(
+                        text = "$timeSummary • $classFilterSummary",
+                        color = NileRailTokens.PrimaryGlow,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    if (holidayAndFridayOnly) {
+                        Text(
+                            text = "فلتر مفعل: قطارات الجمع والإجازات فقط",
+                            color = NileRailTokens.WarningAmber,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                }
 
                 Text(
                     text = "ستظهر قائمة القطارات والمواعيد الكاملة لهذه الرحلة عند تنفيذ قصص جدول المواعيد (US-3.1).",

@@ -13,7 +13,9 @@ import com.enr.trains.data.station.SearchPreferencesStore
 import com.enr.trains.data.station.StationRepository
 import com.enr.trains.data.trainclass.BundledSqliteTrainClassRepository
 import com.enr.trains.data.trainclass.TrainClassRepository
+import com.enr.trains.feature.search.SearchDateProvider
 import com.enr.trains.feature.search.SearchViewModel
+import com.enr.trains.feature.search.SystemSearchDateProvider
 import com.enr.trains.feature.splash.DefaultSplashDelayer
 import com.enr.trains.feature.splash.SplashDelayer
 import com.enr.trains.feature.splash.SplashViewModel
@@ -47,6 +49,7 @@ val sharedModule: Module = module {
     single<SearchPreferencesStore> {
         RoomSearchPreferencesStore(preferenceDao = get<EnrUserDatabase>().preferenceDao())
     }
+    single<SearchDateProvider> { SystemSearchDateProvider() }
     single<SplashDelayer> { DefaultSplashDelayer() }
     viewModel {
         SplashViewModel(
@@ -60,6 +63,7 @@ val sharedModule: Module = module {
             stationRepository = get(),
             trainClassRepository = get(),
             preferencesStore = get(),
+            dateProvider = get(),
             ioDispatcher = Dispatchers.IO,
         )
     }
